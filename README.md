@@ -4,7 +4,12 @@ Google Drive and OneDrive in your file manager, on Linux and macOS.
 
 Your online files appear as a normal folder such as `cdx-you@gmail.com-Gdrive` and download when you open them. Save a file there, and the change uploads by itself. Free up space while files stay online, keep chosen folders on this device, and copy between drives.
 
-> **Status: early development.** Sign-in with real accounts is still being tested. Keep a backup of important files.
+> **First release.** Keep a backup of important files. Until Google has finished its review, it shows a warning page when you sign in, and only a limited number of people can.
+
+## Install
+
+- **Linux:** `flatpak install https://heshamh96.github.io/cdx-cli/Cloud-Drive-X.flatpakref`. Updates arrive with those of your other apps.
+- **Mac** (macOS 13 or later): `brew install --cask meta-thinking/tap/cloud-drive-x`, or the zip from [Releases](https://github.com/heshamh96/Cloud-Drive-X/releases/latest).
 
 Everything the window does goes through [cdx](https://github.com/heshamh96/cdx-cli), the command line tool bundled inside, so both always offer the same actions. A test enforces this.
 
