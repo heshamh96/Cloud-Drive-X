@@ -86,13 +86,14 @@ fn clicked(app: &AppHandle) {
     let _ = w.show();
     win.move_(x, y); // some window managers place it themselves when it appears
     let _ = w.with_webview(|v| v.inner().grab_focus());
-    focus(win, 5);
+    focus(win, 3);
 }
 
 /// Without focus, neither Escape nor a click elsewhere would close the panel.
 /// Desktops want the time of the request, and ignore one that comes too early.
+/// GTK may still call the window active from the last time, so don't ask it.
 fn focus(win: gtk::ApplicationWindow, tries: u32) {
-    if tries == 0 || win.is_active() || !win.is_visible() {
+    if tries == 0 || !win.is_visible() {
         return;
     }
     let now = win.window().and_then(|x| x.downcast::<gdkx11::X11Window>().ok()).map_or(0, |x| gdkx11::functions::x11_get_server_time(&x));
