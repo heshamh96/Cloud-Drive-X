@@ -9,7 +9,7 @@ use gtk::glib::translate::{from_glib_full, ToGlibPtr};
 use gtk::glib::{self, prelude::*};
 use gtk::{ffi, prelude::*};
 use serde_json::Value;
-use std::io::{BufRead, Write};
+use std::io::Write;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};

@@ -15,7 +15,7 @@ click; P=$(vis 'Cloud-Drive-X activity'); [ -n "$P" ] && echo "ok opens $(xdotoo
 import -window root $O/panel1.png
 click 1 .8; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok second click closes" || no "still open"
 click 3; [ -n "$(vis 'Cloud-Drive-X activity')" ] && echo "ok right click opens" || no "right click"
-echo "focus: $(xdotool getwindowfocus getwindowname)"; xdotool key Escape; sleep .8; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok Escape closes" || no "Escape"
+xdotool windowfocus --sync $(vis "Cloud-Drive-X activity"); xdotool key Escape; sleep .8; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok Escape closes" || no "Escape"
 X=914; Y=54
 xmessage -geometry 200x100+100+300 other >/dev/null 2>&1 & sleep 1.5; click
 xdotool mousemove 150 330 click 1; sleep 1; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok a click elsewhere closes" || no "stays open after a click elsewhere"
