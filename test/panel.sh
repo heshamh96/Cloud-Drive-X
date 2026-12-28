@@ -4,6 +4,7 @@ set -u; BAD=0; no() { echo "FAIL $*"; BAD=1; }; B=$1; O=$2; mkdir -p "$O"; expor
 mkdir -p $HOME /tmp/cloud; export XDG_RUNTIME_DIR=/tmp/cdx-panel-run; mkdir -m 700 -p $XDG_RUNTIME_DIR
 Xvfb :7 -screen 0 1280x800x24 >/dev/null 2>&1 & sleep 1; openbox >/dev/null 2>&1 &
 [ "${TRAY:-1}" = 1 ] && { stalonetray --geometry 1x1-20+4 --icon-size 22 --background '#222222' --window-type dock --window-strut top >/dev/null 2>&1 & }
+xmessage -geometry 200x100+100+300 other >/dev/null 2>&1 & # openbox gives no focus on an empty desktop
 sleep 1; $B/cdx login local --name d --root /tmp/cloud | head -1
 $B/cloud-drive-x --hidden >$O/app.log 2>&1 & A=$!
 n() { pgrep -fc 'cloud-drive-x --panel'; }
@@ -17,7 +18,7 @@ click 1 .8; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok second click cl
 click 3; [ -n "$(vis 'Cloud-Drive-X activity')" ] && echo "ok right click opens" || no "right click"
 echo "focus: $(xdotool getwindowfocus getwindowname)"; xdotool key Escape; sleep .8; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok Escape closes" || no "Escape"
 X=914; Y=54
-xmessage -geometry 200x100+100+300 other >/dev/null 2>&1 & sleep 1.5; click
+click
 xdotool mousemove 150 330 click 1; sleep 1; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok a click elsewhere closes" || no "stays open after a click elsewhere"
 click; xdotool mousemove $((X+180)) $((Y+415)) click 1; sleep 2; W=$(vis '^Cloud-Drive-X$'); [ -n "$W" ] && echo "ok Open app" || no "Open app"; import -window root $O/panel2.png
 pkill -f 'cloud-drive-x --panel'; sleep 2; [ "$(n)" = 1 ] && echo "ok comes back after a crash" || no "gone after a crash"; sleep 2
