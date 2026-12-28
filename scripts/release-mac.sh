@@ -10,7 +10,7 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
 export SIGN APPLE_SIGNING_IDENTITY="$SIGN" CDX_LDFLAGS="-X main.version=$version $CDX_LDFLAGS"
 # An Intel Node on an Apple chip would start Apple's tools in the wrong mode.
 native=; [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] && native="arch -arm64"
-notarize() { [ -z "${NOTARY:-}" ] || xcrun notarytool submit "$1" --keychain-profile "$NOTARY" --wait --timeout 30m; }
+notarize() { [ -z "${NOTARY:-}" ] || xcrun notarytool submit "$1" --keychain-profile "$NOTARY" --no-s3-acceleration --wait --timeout 30m; }
 for arch in arm64 x64; do
   case $arch in arm64) target=aarch64-apple-darwin mach=arm64 ;; *) target=x86_64-apple-darwin mach=x86_64 ;; esac
   sh scripts/build-finder.sh $target
