@@ -8,7 +8,7 @@ Your online files appear as a normal folder such as `cdx-you@gmail.com-Gdrive` a
 
 Everything the window does goes through [cdx](https://github.com/heshamh96/cdx-cli), the command line tool bundled inside, so both always offer the same actions. A test enforces this.
 
-On macOS 13 or later, drives appear in Finder under *Locations*, as `CDX - you@gmail.com-Gdrive`, with markers and right-click actions, like the official apps. On Linux, markers need your file manager's Python support; see [cdx](https://github.com/heshamh96/cdx-cli#markers).
+On macOS 13 or later, drives appear in Finder under *Locations*, as `CDX - you@gmail.com-Gdrive`, with markers and right-click actions, like the official apps. On Linux, markers need a small add-on for your file manager, which the app offers to install; see [cdx](https://github.com/heshamh96/cdx-cli#markers).
 
 ## The icon in the bar
 

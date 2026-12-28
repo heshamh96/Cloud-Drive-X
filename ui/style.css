@@ -66,6 +66,9 @@ svg { flex: none; }
 .logo.big { width: 42px; height: 42px; margin-right: 6px; }
 .logos { display: flex; gap: 14px; }
 .logo.tiny { width: 15px; height: 15px; }
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--soft); border-radius: 9px; padding: 9px 12px; margin-top: 16px; }
+.notice span { flex: 1; min-width: 200px; }
+.notice .sign { color: var(--link); }
 .transfer { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
 .transfer > div { flex: 1; min-width: 0; }
 .transfer h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

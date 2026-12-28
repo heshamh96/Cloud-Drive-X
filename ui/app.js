@@ -11,7 +11,7 @@ const small = (icon, text, onclick, label) => h("button", { class: "small", type
 const space = () => h("span", { class: "space" }); // keeps the buttons of all rows in line
 const meter = (used, total, label) => total > 0 && h("meter", { min: 0, max: total, value: used, high: total * 0.9, "aria-label": label });
 
-let atLogin = false, activity = [], menuOn = false, menuHint = "", accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", pending = "", toastTimer;
+let atLogin = false, activity = [], menuOn = false, needsAddOn = false, accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", pending = "", toastTimer;
 const account = () => accounts.find((a) => a.name === current);
 const STATUS = { online: "Online only", partial: "Partly on device", local: "On this device", uploading: "Uploading", folder: "" };
 
@@ -152,6 +152,12 @@ function activityView(a) {
     v.recent.length ? h("h3", { class: "past" }, "Recently") : "", rows(v.recent));
 }
 
+function menuState(r) { menuOn = r.menu; needsAddOn = !!r.setup; render(); }
+async function setup() {
+  const r = await act("Installing the add-on…", ["menu", "setup"], "Installed. Open Files again to see the markers.");
+  if (r) menuState(r);
+}
+
 function settingsView(a) {
   const G = 2 ** 30, options = [5, 10, 20, 50, 100, 200].map((g) => [g * G, `${g} GB`]);
   if (a.cacheLimit && !options.some(([v]) => v === a.cacheLimit)) options.push([a.cacheLimit, size(a.cacheLimit)]);
@@ -160,7 +166,7 @@ function settingsView(a) {
     options.map(([v, t]) => h("option", { value: v, selected: v === a.cacheLimit }, t)));
   const auto = h("input", { type: "checkbox", "aria-label": "Start at login", onchange: (e) => act("Saving…", ["autostart", a.name, e.target.checked ? "on" : "off"], e.target.checked ? "Starts when you log in" : "No longer starts at login") });
   auto.checked = a.autostart;
-  const menu = h("input", { type: "checkbox", "aria-label": "Right-click actions", onchange: async (e) => { const r = await act("Saving…", ["menu", e.target.checked ? "on" : "off"], "Right-click actions updated"); if (r) menuOn = r.menu; menuHint = r.hint || ""; render(); } });
+  const menu = h("input", { type: "checkbox", "aria-label": "Right-click actions", onchange: async (e) => { const r = await act("Saving…", ["menu", e.target.checked ? "on" : "off"], "Right-click actions updated"); if (r) menuState(r); } });
   menu.checked = menuOn;
   const icon = h("input", { type: "checkbox", "aria-label": "Show the icon at login", onchange: async (e) => {
     try { atLogin = await window.__TAURI__.core.invoke("at_login", { on: e.target.checked }); toast("Saved"); } catch (x) { toast(String(x)); }
@@ -172,7 +178,8 @@ function settingsView(a) {
     row("disk", "Space on this device", "Above this, the least recently used files go back to online only. Kept files always stay.", sel),
     row("power", "Start at login", "The drive appears without opening this app.", auto),
     row("bar", "Show the icon at login", "Opens this app at login with only its icon in the menu bar or top bar. Applies to all accounts.", icon),
-    row("menu", "Right-click actions", "Free up space, keep, share and copy from your file manager. Applies to all accounts." + (menuHint ? " " + menuHint : ""), menu),
+    row("menu", "Right-click actions", "Free up space, keep, share and copy from your file manager. Applies to all accounts.", menu),
+    needsAddOn && row("menu", "Markers in Files", "Ubuntu and other GNOME systems need a small add-on to show which files are online. Your system asks for your password, then Files restarts.", iconBtn("down", "Install", setup, "primary", { disabled: !!pending })),
     row("folder", "Folder", a.mountpoint, btn("Open", () => act("Opening…", ["open", a.name], "Opened"), "", { disabled: !a.running })),
     row("leave", "Sign out", "Removes the drive from this device. Your online files are not changed.", btn("Sign out", () => signOut(a), "bad")));
 }
@@ -196,7 +203,7 @@ function login() {
       const a = await cdx(...args);
       current = a.name; dir = ""; entries = null;
       await cdx("up", a.name);
-      menuOn = true; // sign-in adds it
+      menuState(await cdx("menu", "status")); // sign-in adds it
       toast(`${a.email} is ready in ${a.mountpoint}`);
     }, "Finish signing in in your browser…"));
 }
@@ -255,13 +262,14 @@ function render() {
         : iconBtn("play", "Start", () => act("Starting…", ["up", a.name], "Drive started"), "primary", { disabled: !!pending })),
     copies.size ? h("p", { class: "dim" }, `Copying ${[...copies].join(", ")}. Keep this app open.`) : "",
     l?.error ? h("p", { class: "error" }, l.error) : "",
+    needsAddOn && tab !== "settings" ? h("div", { class: "notice" }, sign("menu"), h("span", {}, "Files can't show which of your files are online yet."), btn("Install the add-on", setup, "", { disabled: !!pending })) : "",
     h("div", { class: "tabs", role: "tablist" }, Object.entries(views).map(([k, [t, , i]]) => iconBtn(i, t, () => { tab = k; entries = null; render(); list(); }, "", { role: "tab", "aria-selected": String(tab === k) }))),
     views[tab][1](a));
 }
 
 $("add").prepend(sign("plus"));
 $("add").onclick = login;
-cdx("menu", "status").then((r) => { menuOn = r.menu; render(); }, () => {});
+cdx("menu", "status").then(menuState, () => {});
 window.__TAURI__.core.invoke("at_login", { on: null }).then((v) => { atLogin = v; render(); }, () => {});
 refresh();
 setInterval(() => { if (!pending && !document.hidden && !$("dialog").open) refresh(); }, 5000);
