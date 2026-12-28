@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud-Drive-X and cdx: Google Drive and OneDrive on Linux and Mac</title>
+<meta name="description" content="Open source apps that show Google Drive and OneDrive as normal folders on Linux and macOS. Files download when you open them.">
+<meta property="og:title" content="Cloud-Drive-X and cdx">
+<meta property="og:description" content="Google Drive and OneDrive as normal folders on Linux and macOS. Open source.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="#top"><img src="icon.svg" alt="">Cloud-Drive-X</a>
+  <a href="#install">Install</a><a href="#cli">Command line</a><a href="https://github.com/heshamh96/Cloud-Drive-X">GitHub</a>
+</div></header>
+<main class="wrap" id="top">
+<section class="hero">
+  <div>
+    <h1>Google Drive and OneDrive, right in your files</h1>
+    <p>Every online file appears in a normal folder on Linux and Mac, and downloads when you open it. Use the desktop app, or do everything from the terminal with <code>cdx</code>.</p>
+    <div class="cta"><a href="#install">Install</a><a href="#cli">See the commands</a></div>
+  </div>
+  <div class="files" aria-label="Example of two drives in a file manager">
+    <div><b>cdx-you@gmail.com-Gdrive</b></div>
+    <div class="in">Holiday photos<span>Online only</span></div>
+    <div class="in">Thesis<span>Always on this device</span></div>
+    <div><b>cdx-you@work.com-onedrive</b></div>
+    <div class="in">Budget.xlsx<span>On this device</span></div>
+    <div class="in">Recordings<span>Online only</span></div>
+  </div>
+</section>
+<section>
+  <h2>What it does</h2>
+  <div class="two">
+    <div><h3>Frees up space</h3><p>Remove the copy on your computer and keep the file online. It never removes a file that is open or still uploading.</p></div>
+    <div><h3>Keeps what you need</h3><p>Choose files and folders that always stay on this device.</p></div>
+    <div><h3>Works offline</h3><p>Sync any cloud folder with an ordinary local folder. If a file changes in both places, you keep both versions.</p></div>
+    <div><h3>Copies between drives</h3><p>Move from Google Drive to OneDrive or back. Google Docs become Word, Excel and PowerPoint files.</p></div>
+    <div><h3>Lives in the right-click menu</h3><p>Free up space, share and copy from GNOME Files, Dolphin, Nemo, Caja and Finder.</p></div>
+    <div><h3>Handles several accounts</h3><p>Each folder is named after its account, and starts with cdx so it can't be confused with the official apps.</p></div>
+  </div>
+</section>
+<section id="install">
+  <h2>Install</h2>
+  <p class="note" id="status"><strong>The first release isn't out yet.</strong> These commands will work once it is. Follow progress on <a href="https://github.com/heshamh96/Cloud-Drive-X">GitHub</a>.</p>
+  <div class="tabs" role="tablist" aria-label="Operating system">
+    <button role="tab" data-os="linux" aria-controls="linux">Linux</button>
+    <button role="tab" data-os="mac" aria-controls="mac">Mac</button>
+  </div>
+  <div id="linux" role="tabpanel">
+    <p>Add the Flatpak repository once. Updates then arrive with your other apps.</p>
+    <div class="cmd"><pre>flatpak remote-add --user --if-not-exists cdx https://cdx.meta-thinking.net/cdx.flatpakrepo</pre></div>
+    <h3>Desktop app</h3>
+    <div class="cmd"><pre>flatpak install --user cdx net.meta_thinking.CloudDriveX</pre></div>
+    <h3>Command line only</h3>
+    <div class="cmd"><pre>flatpak install --user cdx net.meta_thinking.cdx</pre></div>
+    <p>Or with Homebrew, which gives you the short <code>cdx</code> command:</p>
+    <div class="cmd"><pre>brew install meta-thinking/tap/cdx</pre></div>
+  </div>
+  <div id="mac" role="tabpanel">
+    <h3>Desktop app</h3>
+    <div class="cmd"><pre>brew install --cask meta-thinking/tap/cloud-drive-x</pre></div>
+    <h3>Command line only</h3>
+    <div class="cmd"><pre>brew install meta-thinking/tap/cdx</pre></div>
+    <p>No kernel extension is needed. You can keep the official Google Drive and OneDrive apps installed.</p>
+  </div>
+</section>
+<section id="cli">
+  <h2>Using cdx</h2>
+  <p>Sign in, start the drive, and open the new folder in your home folder.</p>
+  <div class="cmd"><pre>cdx login google
+cdx up</pre></div>
+  <p>Paths can be <code>account:path</code> or a real path inside a drive folder. Add <code>--json</code> for scripts.</p>
+  <div class="scroll"><table>
+    <tr><td><code>cdx login onedrive</code></td><td>Add an account</td></tr>
+    <tr><td><code>cdx status</code></td><td>Accounts, space and activity</td></tr>
+    <tr><td><code>cdx ls google:Photos</code></td><td>List files and where they are</td></tr>
+    <tr><td><code>cdx free google:Photos</code></td><td>Remove local copies, keep files online</td></tr>
+    <tr><td><code>cdx keep google:Work</code></td><td>Always keep on this device</td></tr>
+    <tr><td><code>cdx limit google 20G</code></td><td>Limit the space used on this device</td></tr>
+    <tr><td><code>cdx copy google:a.pdf onedrive:Work</code></td><td>Copy a file between drives</td></tr>
+    <tr><td><code>cdx copy -r google:Photos onedrive:Backup</code></td><td>Copy a whole folder</td></tr>
+    <tr><td><code>cdx mirror add onedrive:Docs ~/Docs</code></td><td>Sync with an offline folder</td></tr>
+    <tr><td><code>cdx link google:a.pdf</code></td><td>Create a sharing link</td></tr>
+    <tr><td><code>cdx autostart google on</code></td><td>Start when you log in</td></tr>
+    <tr><td><code>cdx menu off</code></td><td>Turn off right-click actions</td></tr>
+  </table></div>
+</section>
+<section>
+  <h2>Private and open source</h2>
+  <p>Your files travel only between your computer and Google or Microsoft. Sign-in keys stay on your computer. The code is GPL-3.0: <a href="https://github.com/heshamh96/Cloud-Drive-X">Cloud-Drive-X</a> and <a href="https://github.com/heshamh96/cdx-cli">cdx</a>. Transfers use the open source project <a href="https://rclone.org">rclone</a>. Read the <a href="privacy.html">privacy policy</a>.</p>
+</section>
+</main>
+<footer><div class="wrap">Made by <a href="https://meta-thinking.net">Meta Thinking</a>. Not affiliated with Google or Microsoft.</div></footer>
+</body>
+</html>
