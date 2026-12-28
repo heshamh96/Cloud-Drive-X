@@ -15,7 +15,7 @@ function h(tag, props = {}, ...kids) {
 }
 const btn = (text, onclick, cls, extra = {}) => h("button", { class: cls, onclick, type: "button", ...extra }, text);
 
-let menuOn = false, accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", pending = "", toastTimer;
+let menuOn = false, menuHint = "", accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", pending = "", toastTimer;
 const account = () => accounts.find((a) => a.name === current);
 const PROVIDERS = { google: "Google Drive", onedrive: "OneDrive", local: "Test drive" };
 const STATUS = { online: "Online only", partial: "Partly on device", local: "On this device", uploading: "Uploading", folder: "" };
@@ -164,13 +164,13 @@ function settingsView(a) {
     options.map(([v, t]) => h("option", { value: v, selected: v === a.cacheLimit }, t)));
   const auto = h("input", { type: "checkbox", "aria-label": "Start at login", onchange: (e) => act("Saving…", ["autostart", a.name, e.target.checked ? "on" : "off"], e.target.checked ? "Starts when you log in" : "No longer starts at login") });
   auto.checked = a.autostart;
-  const menu = h("input", { type: "checkbox", "aria-label": "Right-click actions", onchange: async (e) => { const r = await act("Saving…", ["menu", e.target.checked ? "on" : "off"], "Right-click actions updated"); if (r) menuOn = r.menu; render(); } });
+  const menu = h("input", { type: "checkbox", "aria-label": "Right-click actions", onchange: async (e) => { const r = await act("Saving…", ["menu", e.target.checked ? "on" : "off"], "Right-click actions updated"); if (r) menuOn = r.menu; menuHint = r.hint || ""; render(); } });
   menu.checked = menuOn;
   const row = (t, d, c) => h("div", { class: "row" }, h("div", {}, h("h3", {}, t), h("p", { class: "dim" }, d)), c);
   return h("div", {},
     row("Space on this device", "Above this, the least recently used files go back to online only. Kept files always stay.", sel),
     row("Start at login", "The drive appears without opening this app.", auto),
-    row("Right-click actions", "Free up space, keep, share and copy from your file manager. Applies to all accounts.", menu),
+    row("Right-click actions", "Free up space, keep, share and copy from your file manager. Applies to all accounts." + (menuHint ? " " + menuHint : ""), menu),
     row("Folder", a.mountpoint, btn("Open", () => act("Opening…", ["open", a.name], "Opened"), "", { disabled: !a.running })),
     row("Sign out", "Removes the drive from this device. Your online files are not changed.", btn("Sign out", () => signOut(a), "bad")));
 }
