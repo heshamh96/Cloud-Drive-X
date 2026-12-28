@@ -150,6 +150,14 @@ pub fn main() {
             };
             object.connect_notify_local(Some("embedded"), move |o, _| ready(o));
             ready(&object);
+            // The bar can miss an icon that comes back right after a crash. The app
+            // starts this process again when it ends.
+            let icon = object.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_secs(10), move || {
+                if !icon.property::<bool>("embedded") {
+                    std::process::exit(1);
+                }
+            });
             std::mem::forget(object);
 
             let app = app.handle().clone();
