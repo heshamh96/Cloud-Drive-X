@@ -27,9 +27,11 @@ pub fn stop() {
     if let Some(mut c) = WATCHER.lock().unwrap().take() {
         let _ = c.kill();
     }
+    #[cfg(target_os = "linux")]
+    end_panel();
 }
 
-fn picture(name: &str) -> Image<'static> {
+pub fn picture(name: &str) -> Image<'static> {
     let i = match name {
         "busy" => tauri::include_image!("icons/tray/busy.png"),
         "problem" => tauri::include_image!("icons/tray/problem.png"),
@@ -69,7 +71,7 @@ fn short(path: &str) -> String {
 }
 
 /// The menu for a report of `cdx activity`: entries, icon and number beside it.
-fn describe(report: &Value) -> (Vec<Line>, &'static str, usize) {
+pub fn describe(report: &Value) -> (Vec<Line>, &'static str, usize) {
     let accounts: &[Value] = report.as_array().map_or(&[], |a| a);
     let list = |key: &str| -> Vec<(&Value, &str)> {
         accounts.iter().flat_map(|a| a[key].as_array().into_iter().flatten().map(|t| (t, text(a, "provider")))).collect()
@@ -217,7 +219,13 @@ pub fn hide(app: &AppHandle) {
 }
 static HIDDEN: Mutex<Option<Instant>> = Mutex::new(None);
 
-/// The panel under the icon. Linux top bars only allow a plain menu.
+/// A click on the icon while the panel is open takes its focus first, which closes it.
+#[cfg(not(windows))]
+pub fn just_hidden() -> bool {
+    HIDDEN.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(350))
+}
+
+/// The panel under the icon. For Linux see bar.rs.
 #[cfg(target_os = "macos")]
 mod panel {
     use super::*;
@@ -244,9 +252,7 @@ mod panel {
     pub fn clicked(app: &AppHandle, e: TrayIconEvent) {
         let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = e else { return };
         let Some(w) = app.get_webview_window("panel") else { return };
-        // A click on the icon while the panel is open takes its focus first, which closes it.
-        let just_closed = HIDDEN.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(350));
-        if just_closed || w.is_visible().unwrap_or(false) {
+        if just_hidden() || w.is_visible().unwrap_or(false) {
             return hide(app);
         }
         let (at, icon) = (rect.position.to_physical::<f64>(1.0), rect.size.to_physical::<f64>(1.0));
@@ -264,14 +270,124 @@ mod panel {
     }
 }
 
-/// Adds the icon and keeps it up to date. False if this desktop can't show one.
-pub fn start(app: &AppHandle) -> bool {
+/// Adds the icon and keeps it up to date. Tells done whether this desktop shows it.
+pub fn start(app: &AppHandle, done: impl FnOnce(&AppHandle, bool) + Send + 'static) {
+    #[cfg(target_os = "linux")]
+    {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let shown = side::start(&app);
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                let shown = shown || menu(&handle);
+                done(&handle, shown);
+            });
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let shown = menu(app);
+        done(app, shown);
+    }
+}
+
+/// The app's end of the second process in bar.rs.
+#[cfg(target_os = "linux")]
+mod side {
+    use super::*;
+    use std::io::Write;
+    use std::sync::mpsc;
+
+    pub fn start(app: &AppHandle) -> bool {
+        let (told, ready) = mpsc::channel();
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let mut early = 0; // how often it ended at once
+            while early < 3 {
+                let begun = Instant::now();
+                let Some(mut child) = crate::bar::spawn() else { break };
+                let (mut to, from) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
+                *PANEL.lock().unwrap() = Some(child);
+                let answers = {
+                    let (app, told) = (app.clone(), told.clone());
+                    std::thread::spawn(move || {
+                        for word in BufReader::new(from).lines().map_while(Result::ok) {
+                            match word.as_str() {
+                                "ready" => drop(told.send(true)),
+                                "quit" => app.exit(0),
+                                "open" => {
+                                    let handle = app.clone();
+                                    let _ = app.run_on_main_thread(move || crate::show(&handle));
+                                }
+                                _ => {}
+                            }
+                        }
+                    })
+                };
+                // A new listener per process: the old one ends with its pipe.
+                let (give, reports) = mpsc::channel::<Value>();
+                *REPORTS.lock().unwrap() = Some(give);
+                std::thread::spawn(move || {
+                    for r in reports {
+                        if writeln!(to, "{r}").is_err() {
+                            break;
+                        }
+                    }
+                });
+                let _ = answers.join();
+                REPORTS.lock().unwrap().take();
+                let Some(mut c) = PANEL.lock().unwrap().take() else { return }; // ended on purpose
+                let _ = c.kill();
+                let _ = c.wait();
+                early = if begun.elapsed() < Duration::from_secs(20) { early + 1 } else { 0 };
+            }
+            let _ = told.send(false);
+        });
+        let shown = ready.recv_timeout(Duration::from_secs(8)).unwrap_or(false);
+        if shown {
+            watch(move |report| {
+                if let Some(to) = REPORTS.lock().unwrap().as_ref() {
+                    let _ = to.send(report);
+                }
+            });
+        } else {
+            end_panel();
+        }
+        shown
+    }
+}
+#[cfg(target_os = "linux")]
+static PANEL: Mutex<Option<Child>> = Mutex::new(None);
+#[cfg(target_os = "linux")]
+static REPORTS: Mutex<Option<std::sync::mpsc::Sender<Value>>> = Mutex::new(None);
+#[cfg(target_os = "linux")]
+fn end_panel() {
+    if let Some(mut c) = PANEL.lock().unwrap().take() {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+}
+
+/// The icon with a plain menu, or on macOS with the panel.
+fn menu(app: &AppHandle) -> bool {
     // On Linux the library behind it is looked up now, and panics if missing.
     let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Tray::new(app)));
     let Ok(Ok(tray)) = made else { return false };
     let tray: &'static Tray = Box::leak(Box::new(tray));
     let _ = tray.show(app, &Value::Null);
     let app = app.clone();
+    watch(move |report| {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let _ = tray.show(&handle, &report);
+            let _ = handle.emit_to("panel", "activity", &report);
+        });
+    });
+    true
+}
+
+/// Gives every new report of what the drives do.
+fn watch(each: impl Fn(Value) + Send + 'static) {
     std::thread::spawn(move || loop {
         let child = crate::engine().ok().and_then(|cdx| {
             Command::new(cdx).args(["--json", "activity", "--watch"]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()
@@ -281,11 +397,7 @@ pub fn start(app: &AppHandle) -> bool {
             *WATCHER.lock().unwrap() = Some(child);
             for line in out.into_iter().flat_map(|o| BufReader::new(o).lines()).map_while(Result::ok) {
                 if let Ok(report) = serde_json::from_str::<Value>(&line) {
-                    let handle = app.clone();
-                    let _ = app.run_on_main_thread(move || {
-                        let _ = tray.show(&handle, &report);
-                        let _ = handle.emit_to("panel", "activity", &report);
-                    });
+                    each(report);
                 }
             }
             if let Some(mut c) = WATCHER.lock().unwrap().take() {
@@ -294,7 +406,6 @@ pub fn start(app: &AppHandle) -> bool {
         }
         std::thread::sleep(Duration::from_secs(5)); // such as after an update of cdx
     });
-    true
 }
 
 #[cfg(test)]

@@ -1,6 +1,8 @@
 /* The panel under the menu bar icon. macOS draws the blurred background behind it. */
 :root { --line: light-dark(rgb(0 0 0 / .12), rgb(255 255 255 / .14)); --hover: light-dark(rgb(0 0 0 / .07), rgb(255 255 255 / .1)); --dim: light-dark(#4a5053, #bcc1c4); }
 html, body { background: transparent; }
+/* Linux draws nothing behind the panel. */
+.linux body { background: light-dark(#fafafa, #26282b); border: 1px solid var(--line); border-radius: 14px; height: 100vh; box-sizing: border-box; }
 body { display: flex; flex-direction: column; font-size: 13px; overflow: hidden; user-select: none; -webkit-user-select: none; }
 header { display: flex; align-items: center; justify-content: space-between; padding: 11px 10px 11px 16px; border-bottom: 1px solid var(--line); }
 header h1 { margin: 0; font-size: 14px; }

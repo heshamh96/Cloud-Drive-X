@@ -2,6 +2,7 @@ import { cdx, h, PROVIDERS, transfer } from "./common.js";
 import { logo, sign } from "./icons.js";
 
 const { core, event } = window.__TAURI__, $ = (id) => document.getElementById(id);
+document.documentElement.classList.toggle("linux", navigator.userAgent.includes("Linux"));
 const hide = () => core.invoke("panel", { action: "hide" });
 
 function show(accounts) {

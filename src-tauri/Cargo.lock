@@ -500,6 +500,7 @@ dependencies = [
 name = "cloud-drive-x"
 version = "0.1.0"
 dependencies = [
+ "gtk",
  "serde_json",
  "tauri",
  "tauri-build",

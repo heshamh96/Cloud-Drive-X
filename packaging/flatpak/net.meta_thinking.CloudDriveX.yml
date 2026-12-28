@@ -5,7 +5,8 @@ sdk: org.gnome.Sdk
 command: cloud-drive-x
 finish-args:
   - --socket=wayland
-  - --socket=fallback-x11
+  # The icon and its panel need X11, also on Wayland: see src-tauri/src/bar.rs.
+  - --socket=x11
   - --share=ipc
   - --device=dri
   - --share=network

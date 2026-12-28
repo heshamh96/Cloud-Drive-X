@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
+#[cfg(target_os = "linux")]
+mod bar;
 mod tray;
 
 /// Whether this desktop shows our icon.
@@ -190,25 +192,35 @@ fn at_login(on: Option<bool>) -> Result<bool, String> {
 }
 
 fn main() {
-    let hidden = std::env::args().any(|a| a == "--hidden");
+    let has = |flag: &str| std::env::args().any(|a| a == flag);
+    #[cfg(target_os = "linux")]
+    if has("--panel") {
+        return bar::main();
+    }
+    let hidden = has("--hidden");
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![cdx, login_again, login_cancel, at_login, panel])
         .setup(move |app| {
-            let icon = tray::start(app.handle());
-            ICON.store(icon, Ordering::Relaxed);
+            #[cfg(target_os = "macos")]
+            if hidden {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            }
+            if !hidden {
+                show(app.handle());
+            }
+            tray::start(app.handle(), move |app, icon| {
+                ICON.store(icon, Ordering::Relaxed);
+                if hidden && !icon {
+                    show(app);
+                }
+            });
             // After an update, running drives move to the new version once idle.
             std::thread::spawn(|| loop {
                 let _ = run(vec!["up".into(), "--running".into()]);
                 std::thread::sleep(std::time::Duration::from_secs(900));
             });
-            if hidden && icon {
-                #[cfg(target_os = "macos")]
-                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-            } else {
-                show(app.handle());
-            }
             Ok(())
         })
         .on_window_event(|w, e| {
