@@ -18,7 +18,7 @@ static ICON: AtomicBool = AtomicBool::new(false);
 /// Everything the window can do is one of these cdx commands.
 const ALLOWED: &[&str] = &[
     "login", "logout", "status", "ls", "free", "delete", "keep", "unkeep", "link", "mirror", "limit",
-    "autostart", "open", "up", "down", "sync", "copy", "menu", "activity",
+    "autostart", "open", "up", "down", "sync", "copy", "migrate", "menu", "activity",
 ];
 
 fn engine() -> Result<PathBuf, String> {
@@ -140,6 +140,23 @@ fn show(app: &AppHandle) {
     }
 }
 
+/// When the program file was written.
+fn built() -> Option<std::time::SystemTime> {
+    std::fs::metadata(std::env::current_exe().ok()?).ok()?.modified().ok()
+}
+static STARTED: std::sync::OnceLock<Option<std::time::SystemTime>> = std::sync::OnceLock::new();
+
+/// Whether a newer version was installed while this one runs.
+#[tauri::command]
+fn newer() -> bool {
+    matches!((built(), STARTED.get()), (Some(now), Some(Some(then))) if now > *then)
+}
+
+#[tauri::command]
+fn restart(app: AppHandle) {
+    app.request_restart();
+}
+
 /// The buttons of the panel under the icon that are not a cdx command.
 #[tauri::command]
 fn panel(app: AppHandle, action: String) {
@@ -197,11 +214,12 @@ fn main() {
     if has("--panel") {
         return bar::main();
     }
+    let _ = STARTED.set(built());
     let hidden = has("--hidden");
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![cdx, login_again, login_cancel, at_login, panel])
+        .invoke_handler(tauri::generate_handler![cdx, login_again, login_cancel, at_login, panel, newer, restart])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
             if hidden {

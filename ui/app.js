@@ -1,4 +1,4 @@
-import { cdx, h, PROVIDERS, size, transfer } from "./common.js";
+import { cdx, h, move, PROVIDERS, remember, shape, size, transfer } from "./common.js";
 import { logo, mark, picture, sign } from "./icons.js";
 
 const pickFolder = () => window.__TAURI__.dialog.open({ directory: true, title: "Choose an empty folder" });
@@ -11,7 +11,7 @@ const small = (icon, text, onclick, label, cls = "") => h("button", { class: `sm
 const space = () => h("span", { class: "space" }); // keeps the buttons of all rows in line
 const meter = (used, total, label) => total > 0 && h("meter", { min: 0, max: total, value: used, high: total * 0.9, "aria-label": label });
 
-let settings = false, atLogin = false, activity = [], menuOn = false, needsAddOn = false, accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", pending = "", toastTimer;
+let shown = "", settings = false, atLogin = false, activity = [], menuOn = false, needsAddOn = false, accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", pending = "", toastTimer;
 const account = () => accounts.find((a) => a.name === current);
 const STATUS = { online: "Online only", partial: "Partly on device", local: "On this device", uploading: "Uploading", folder: "" };
 
@@ -41,7 +41,10 @@ async function act(label, args, done) {
 
 async function refresh() {
   try {
-    [accounts, activity] = await Promise.all([cdx("status"), cdx("activity")]);
+    [accounts, activity, stoppedMoves] = await Promise.all([cdx("status"), cdx("activity"), cdx("migrate", "status")]);
+    remember(activity);
+    remember([{ moves: stoppedMoves }]);
+    shown = shape(activity);
   } catch (e) {
     toast(String(e));
   }
@@ -94,25 +97,47 @@ const freed = (r) => `Freed ${size(r.freed)}. The files are still online.` + (r.
 const copies = new Set();
 function copyTo(at, name, isDir) {
   const HERE = "", others = [...accounts].sort((x, y) => (x.name === current) - (y.name === current));
-  const where = h("select", { onchange: () => (folder.hidden = where.value === HERE) },
+  const where = h("select", {},
     others.map((a) => h("option", { value: a.name }, `${PROVIDERS[a.provider]} (${a.email})`)), h("option", { value: HERE }, "This computer"));
   const input = h("input", { placeholder: "Documents/Work" });
   const folder = h("label", {}, "Folder", input, h("small", {}, "Created if it does not exist. Leave empty for the top of the drive."));
-  const over = h("input", { type: "checkbox" });
-  modal(h("h2", {}, `Copy ${name}`), h("label", {}, "Copy to", where), folder,
+  const over = h("input", { type: "checkbox", "aria-label": "Replace different files with the same name" });
+  const gone = h("input", { type: "checkbox", "aria-label": "Delete the originals after their copies were checked" });
+  // Between two drives, a move in the background is the better way for a folder.
+  const way = (value, title, text) => h("label", { class: "choice" }, h("input", { type: "radio", name: "way", value, onchange: fit }), h("span", {}, h("b", {}, title), h("small", {}, text)));
+  const ways = h("fieldset", { "aria-label": "How" },
+    way("migrate", "In the background", "Best for large folders. Goes straight from drive to drive without filling this device, and continues after a break or a restart."),
+    way("copy", "Right now", "Best for a few files. Keep this app open until it is finished."));
+  ways.querySelector(`[value=${isDir ? "migrate" : "copy"}]`).checked = true;
+  const drop = h("div", { class: "bar" }, gone, h("span", {}, "Delete the originals after their copies were checked"));
+  const chosen = () => ways.querySelector(":checked").value;
+  const moves = () => where.value !== HERE && where.value !== current && chosen() === "migrate";
+  function fit() {
+    folder.hidden = where.value === HERE;
+    ways.hidden = where.value === HERE || where.value === current;
+    drop.hidden = !moves();
+  }
+  where.onchange = fit;
+  fit();
+  modal(h("h2", {}, `Copy ${name}`), h("label", {}, "Copy to", where), folder, ways, drop,
     h("div", { class: "bar" }, over, h("span", {}, "Replace different files with the same name")),
     h("small", {}, "Google Docs, Sheets and Slides become Office files."),
     actions("Copy", async () => {
       const into = where.value === HERE ? await pickFolder() : `${where.value}:${input.value.trim()}`;
       if (!into) return false;
-      const args = ["copy", at, into];
+      const args = [moves() ? "migrate" : "copy", at, into];
       if (isDir) args.push("--recursive");
       if (over.checked) args.push("--overwrite");
+      if (moves()) {
+        if (gone.checked) args.push("--delete-source", "--yes");
+        await cdx(...args);
+        settings = false; tab = "activity";
+        return;
+      }
       copies.add(name);
       cdx(...args).then((r) => toast(`Copied ${r.files} files (${size(r.bytes)}) to ${r.target}`), (e) => toast(`${name}: ${e}`))
         .finally(() => { copies.delete(name); refresh(); });
-    }));
-  over.setAttribute("aria-label", "Replace different files with the same name");
+    }, "Starting…"));
 }
 
 function share(at, name) {
@@ -145,11 +170,26 @@ function addMirror(a) {
     }));
 }
 
+// Moves concern two drives, and show with both.
+function movesOf(a) {
+  const all = activity.flatMap((v) => (v.running ? v.moves ?? [] : stoppedMoves.filter((j) => j.to.startsWith(`${v.name}:`))));
+  return all.filter((j) => j.from.startsWith(`${a.name}:`) || j.to.startsWith(`${a.name}:`)).map((j) => {
+    const act1 = (icon, text, what, done) => small(icon, text, () => act(`${text}…`, ["migrate", what, j.id], done), text);
+    const end = () => modal(h("h2", {}, "End this move?"), h("p", {}, "Files that arrived stay there. The rest stays where it is."),
+      actions("End move", async () => { await cdx("migrate", "cancel", j.id); }, "Ending…", "danger"));
+    const go = j.state === "paused" || j.state === "stopped" || (j.state === "done" && j.failed > 0);
+    return move(j, h("div", { class: "bar" }, go ? act1("play", j.state === "done" ? "Try the rest again" : "Continue", "continue", "It goes on") : j.state !== "done" && act1("pause", "Pause", "pause", "Paused"),
+      j.state === "done" ? act1("done", "Clear from the list", "cancel", "Cleared") : small("trash", "End this move", end, "End this move", "bad")));
+  });
+}
+let stoppedMoves = [];
+
 function activityView(a) {
   const v = activity.find((x) => x.name === a.name);
-  if (!v?.running) return h("p", { class: "dim" }, "Start this drive to see what it is doing.");
+  const moves = movesOf(a);
+  if (!v?.running) return h("div", {}, moves, h("p", { class: "dim" }, "Start this drive to see what it is doing."));
   const rows = (list) => list.map((t) => transfer(t, a, { where: true }));
-  return h("div", {}, v.transfers.length ? rows(v.transfers) : h("p", { class: "dim" }, "Nothing is on its way."), v.waiting ? h("p", { class: "dim" }, `${v.waiting} more waiting`) : "",
+  return h("div", {}, moves, v.transfers.length ? rows(v.transfers) : !moves.length && h("p", { class: "dim" }, "Nothing is on its way."), v.waiting ? h("p", { class: "dim" }, `${v.waiting} more waiting`) : "",
     v.recent.length ? h("h3", { class: "past" }, "Recently") : "", rows(v.recent));
 }
 
@@ -340,4 +380,17 @@ cdx("menu", "status").then(menuState, () => {});
 window.__TAURI__.core.invoke("at_login", { on: null }).then((v) => { atLogin = v; render(); }, () => {});
 refresh();
 setInterval(() => { if (!pending && !document.hidden && !$("dialog").open) refresh(); }, 5000);
-setInterval(async () => { if (tab === "activity" && !pending && !document.hidden) { activity = await cdx("activity"); render(); } }, 1500);
+// Reports come several times a second while files move. The page is built again
+// only when something else than a number changed.
+window.__TAURI__.event.listen("activity", ({ payload }) => {
+  remember(payload);
+  const now = shape(payload);
+  activity = payload;
+  if (now === shown) return;
+  shown = now;
+  if (!pending && !$("dialog").open) render();
+});
+const newer = async () => { $("newer").hidden = !(await window.__TAURI__.core.invoke("newer")); };
+$("newer").onclick = () => window.__TAURI__.core.invoke("restart");
+newer();
+setInterval(newer, 10000);

@@ -300,6 +300,7 @@ mod side {
 
     pub fn start(app: &AppHandle) -> bool {
         let (told, ready) = mpsc::channel();
+        let main = app.clone();
         let app = app.clone();
         std::thread::spawn(move || {
             let mut early = 0; // how often it ended at once
@@ -345,7 +346,7 @@ mod side {
         });
         let shown = ready.recv_timeout(Duration::from_secs(8)).unwrap_or(false);
         if shown {
-            watch(move |report| {
+            watch(&main, move |report| {
                 if let Some(to) = REPORTS.lock().unwrap().as_ref() {
                     let _ = to.send(report);
                 }
@@ -375,8 +376,9 @@ fn menu(app: &AppHandle) -> bool {
     let Ok(Ok(tray)) = made else { return false };
     let tray: &'static Tray = Box::leak(Box::new(tray));
     let _ = tray.show(app, &Value::Null);
-    let app = app.clone();
-    watch(move |report| {
+    let handle = app.clone();
+    watch(app, move |report| {
+        let app = &handle;
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
             let _ = tray.show(&handle, &report);
@@ -387,7 +389,8 @@ fn menu(app: &AppHandle) -> bool {
 }
 
 /// Gives every new report of what the drives do.
-fn watch(each: impl Fn(Value) + Send + 'static) {
+fn watch(app: &AppHandle, each: impl Fn(Value) + Send + 'static) {
+    let window = app.clone();
     std::thread::spawn(move || loop {
         let child = crate::engine().ok().and_then(|cdx| {
             Command::new(cdx).args(["--json", "activity", "--watch"]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()
@@ -397,6 +400,7 @@ fn watch(each: impl Fn(Value) + Send + 'static) {
             *WATCHER.lock().unwrap() = Some(child);
             for line in out.into_iter().flat_map(|o| BufReader::new(o).lines()).map_while(Result::ok) {
                 if let Ok(report) = serde_json::from_str::<Value>(&line) {
+                    let _ = window.emit_to("main", "activity", &report);
                     each(report);
                 }
             }

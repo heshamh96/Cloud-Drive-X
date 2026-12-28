@@ -15,7 +15,9 @@ h3 { font-size: 14px; margin: 0 0 2px; }
 p { margin: 0; }
 nav { background: var(--side); border-right: 1px solid var(--line); padding: 16px 10px; display: flex; flex-direction: column; gap: 4px; overflow: auto; }
 #accounts { display: grid; gap: 2px; }
-#settings { margin-top: auto; color: var(--text); }
+#newer { margin-top: auto; }
+#settings { color: var(--text); }
+#newer[hidden] + #settings { margin-top: auto; }
 #settings[aria-current=true] { background: var(--soft); }
 main { padding: 22px 26px; overflow: auto; min-width: 0; }
 button, input, select { font: inherit; color: inherit; }
@@ -87,6 +89,22 @@ progress::-webkit-progress-value { background: var(--accent); }
 .way { color: var(--link); }
 .way.done { color: #22a559; }
 .way.bad { color: var(--bad); }
+.move { padding: 13px 14px 14px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px; }
+.move .top { display: flex; align-items: center; gap: 12px; }
+.move .top > div { flex: 1; min-width: 0; }
+.move .top > .bar { flex: none; }
+.move .top > .sign { width: 22px; height: 22px; color: var(--link); }
+.move h3 { overflow-wrap: anywhere; }
+.move p { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.move progress { width: 100%; height: 6px; margin-top: 10px; display: block; }
+.move ul { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; overflow-wrap: anywhere; }
+.move details { margin-top: 8px; font-size: 12.5px; }
+.transfer .state span { font-variant-numeric: tabular-nums; }
+fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+label.choice:not([hidden]) { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; cursor: pointer; }
+label.choice:has(:checked) { border-color: var(--accent); background: var(--soft); }
+label.choice input { accent-color: var(--accent); margin: 3px 0 0; }
+label.choice span { display: grid; gap: 2px; }
 .space { display: inline-block; width: 30px; }
 meter { appearance: none; height: 6px; border: 0; border-radius: 3px; background: var(--line); overflow: hidden; }
 meter::-webkit-meter-bar { height: 6px; border: 0; border-radius: 3px; background: var(--line); }
