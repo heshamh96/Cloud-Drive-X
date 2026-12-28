@@ -28,6 +28,13 @@ for arch in arm64 x64; do
   notarize "$zip"
   # The app carries Apple's answer, so it also opens without internet.
   if [ -n "${NOTARY:-}" ]; then xcrun stapler staple "$app"; ditto -c -k --keepParent "$app" "$zip"; fi
+  # The same app as a disk image, for people who click to download.
+  dmg=$out/Cloud-Drive-X-$version-mac-$arch.dmg
+  rm -f "$dmg"
+  $native uvx --from dmgbuild==2.0.0 dmgbuild -s scripts/dmg.py -D app="$app" Cloud-Drive-X "$dmg"
+  codesign --timestamp -s "$SIGN" "$dmg"
+  notarize "$dmg"
+  [ -z "${NOTARY:-}" ] || xcrun stapler staple "$dmg"
   tool=$(mktemp -d); cp "$app/Contents/MacOS/cdx" LICENSE "$tool/"
   ditto -c -k "$tool" "$out/cdx-$version-mac-$arch.zip"
   notarize "$out/cdx-$version-mac-$arch.zip"

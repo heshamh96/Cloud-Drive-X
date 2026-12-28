@@ -20,6 +20,14 @@ cask "cloud-drive-x" do
   app "Cloud-Drive-X.app"
 
   uninstall quit: "net.meta-thinking.cloud-drive-x"
+
+  zap trash: [
+    "~/.cache/cdx",
+    "~/.config/cdx",
+    "~/Library/Caches/net.meta-thinking.cloud-drive-x",
+    "~/Library/Preferences/net.meta-thinking.cloud-drive-x.plist",
+    "~/Library/WebKit/net.meta-thinking.cloud-drive-x",
+  ]
 end
 END
 cat > $t/Formula/cdx.rb <<END
