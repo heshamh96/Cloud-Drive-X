@@ -16,6 +16,12 @@ const freeBtn = (e, name, run, stop) => {
   b.disabled = !!why;
   return b;
 };
+const openBtn = (e, a, name, run) => {
+  const why = a.paused && !e.dir && !["local", "uploading"].includes(e.status) ? "Online only: resume syncing to open it" : "";
+  const b = small("open", why || (e.dir ? "Open in your file manager" : "Open"), run, why ? `${name}: ${why}` : `Open ${name}`);
+  b.disabled = !!why;
+  return b;
+};
 const space = () => h("span", { class: "space" }); // keeps the buttons of all rows in line
 const meter = (used, total, label) => total > 0 && h("meter", { min: 0, max: total, value: used, high: total * 0.9, "aria-label": label });
 
@@ -23,7 +29,7 @@ let shown = "", settings = false, atLogin = false, activity = [], menuOn = false
 const account = () => accounts.find((a) => a.name === current);
 const STATUS = { online: "Online only", partial: "Partly on device", local: "On this device", uploading: "Uploading", downloading: "Downloading", folder: "" };
 // A kept file that is not here yet is on its way, which "online only" hides.
-const whereText = (e, a) => (e.kept && !e.dir && (e.status === "online" || e.status === "partial") ? (a.paused ? "Waits until you resume" : "Waiting to download") : STATUS[e.status]);
+const whereText = (e, a) => (e.kept && !e.dir && (e.status === "online" || e.status === "partial") ? (a.paused ? "Paused" : "Waiting to download") : STATUS[e.status]);
 
 function toast(msg) {
   $("toast").textContent = msg;
@@ -89,6 +95,7 @@ function filesView(a) {
       h("td", { class: "num" }, e.dir ? "" : size(e.size)),
       h("td", { class: "num date" }, new Date(e.modTime).toLocaleDateString()),
       h("td", { class: "act" },
+        openBtn(e, a, name, () => act("Opening…", ["open", at], e.dir || e.status === "local" || e.status === "uploading" ? `Opened ${name}` : `${name} opens once it is downloaded`)),
         own ? small("unpin", "Stop keeping on this device", () => act("Updating…", ["unkeep", at], `${name} can be freed again`), `Stop keeping ${name}`)
           : e.kept ? space() : small("pin", "Always keep on this device", () => act("Updating…", ["keep", at], a.paused ? `${name} will be downloaded when syncing goes on` : `${name} will stay on this device`), `Always keep ${name} on this device`),
         freeBtn(e, name, () => act("Freeing up space…", ["free", at], freed), () => act("Cancelling…", ["cancel", at], `${name} is online only`)),
