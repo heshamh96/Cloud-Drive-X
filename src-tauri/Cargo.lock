@@ -508,7 +508,6 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-single-instance",
  "webkit2gtk",
- "x11",
 ]
 
 [[package]]

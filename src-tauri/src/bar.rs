@@ -93,39 +93,13 @@ fn clicked(app: &AppHandle) {
 /// Desktops want the time of the request, and ignore one that comes too early.
 /// GTK may still call the window active from the last time, so don't ask it.
 fn focus(win: gtk::ApplicationWindow, tries: u32) {
-    if tries == 0 || !win.is_visible() {
-        return;
-    }
-    if let Some(x) = win.window().and_then(|x| x.downcast::<gdkx11::X11Window>().ok()) {
-        let now = gdkx11::functions::x11_get_server_time(&x);
+    // The window may only appear after this returns.
+    if win.is_visible() {
+        let now = win.window().and_then(|x| x.downcast::<gdkx11::X11Window>().ok()).map_or(0, |x| gdkx11::functions::x11_get_server_time(&x));
         win.present_with_time(now);
-        activate(unsafe { gdkx11::ffi::gdk_x11_window_get_xid(x.to_glib_none().0) }, now);
     }
-    glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || focus(win, tries - 1));
-}
-
-/// GNOME ignores a program's own request after the first time, but not the kind
-/// a taskbar sends. The user did just click the icon.
-fn activate(window: std::ffi::c_ulong, now: u32) {
-    use x11::xlib;
-    unsafe {
-        let d = gdkx11::ffi::gdk_x11_get_default_xdisplay();
-        let mut data = xlib::ClientMessageData::new();
-        data.set_long(0, 2); // from a taskbar
-        data.set_long(1, now as _);
-        let mut e: xlib::XEvent = std::mem::zeroed();
-        e.client_message = xlib::XClientMessageEvent {
-            type_: xlib::ClientMessage,
-            serial: 0,
-            send_event: 1,
-            display: d,
-            window,
-            message_type: xlib::XInternAtom(d, c"_NET_ACTIVE_WINDOW".as_ptr(), 0),
-            format: 32,
-            data,
-        };
-        xlib::XSendEvent(d, xlib::XDefaultRootWindow(d), 0, xlib::SubstructureRedirectMask | xlib::SubstructureNotifyMask, &mut e);
-        xlib::XFlush(d);
+    if tries > 1 {
+        glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || focus(win, tries - 1));
     }
 }
 
