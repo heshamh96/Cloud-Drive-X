@@ -82,10 +82,12 @@ pub fn describe(report: &Value) -> (Vec<Line>, &'static str, usize) {
     let waiting: u64 = accounts.iter().filter_map(|a| a["waiting"].as_u64()).sum();
     let problem = accounts.iter().map(|a| text(a, "error")).find(|e| !e.is_empty());
     let running = accounts.iter().any(|a| a["running"] == true);
+    let paused = running && accounts.iter().filter(|a| a["running"] == true).all(|a| a["paused"] == true);
 
     let summary = match (up, down) {
         (0, 0) if accounts.is_empty() => "No account yet".to_string(),
         (0, 0) if !running => "Drives are stopped".to_string(),
+        (0, 0) if paused => "Paused".to_string(),
         (0, 0) if problem.is_some() => "Something needs attention".to_string(),
         (0, 0) => "Up to date".to_string(),
         (u, 0) => format!("Uploading {u}"),
@@ -128,6 +130,18 @@ pub fn describe(report: &Value) -> (Vec<Line>, &'static str, usize) {
     for a in accounts.iter().filter(|a| a["running"] == true) {
         lines.push((format!("drive:{}", text(a, "name")), format!("Open {} folder", text(a, "name")), text(a, "provider").into()));
     }
+    if running {
+        lines.push(line());
+        if accounts.iter().any(|a| a["paused"] == true) {
+            lines.push(("resume".into(), "Resume syncing".into(), String::new()));
+        }
+        if !paused {
+            for (time, words) in [("2h", "for 2 hours"), ("8h", "for 8 hours"), ("24h", "for 24 hours"), ("", "until I resume")] {
+                lines.push((format!("pause:{time}"), format!("Pause syncing {words}"), String::new()));
+            }
+        }
+        lines.push(line());
+    }
     lines.push(("open".into(), "Open Cloud-Drive-X".into(), String::new()));
     lines.push(("quit".into(), "Quit".into(), String::new()));
     let icon = if up + down > 0 {
@@ -160,7 +174,17 @@ impl Tray {
             .on_menu_event(|app, e| match e.id().as_ref() {
                 "quit" => app.exit(0),
                 "open" => crate::show(app),
+                "resume" => {
+                    std::thread::spawn(|| crate::run(vec!["resume".into()]));
+                }
                 id => {
+                    if let Some(time) = id.strip_prefix("pause:") {
+                        let mut args = vec!["pause".to_string()];
+                        if !time.is_empty() {
+                            args.extend(["--for".to_string(), time.to_string()]);
+                        }
+                        std::thread::spawn(move || crate::run(args));
+                    }
                     if let Some(name) = id.strip_prefix("drive:") {
                         let args = vec!["open".to_string(), name.to_string()];
                         std::thread::spawn(move || crate::run(args));
@@ -429,7 +453,8 @@ mod tests {
         assert_eq!((icon, count), ("busy", 2));
         assert_eq!((lines[2].2.as_str(), lines[0].2.as_str()), ("onedrive", ""));
         assert_eq!(words, ["Uploading 1, downloading 1", "", "Uploading  report.pdf  45%", "Downloading  b.mov", "and 2 more", "",
-            "! Could not download  new.txt", "✓ Uploaded  old.txt", "", "Open work folder", "Open Cloud-Drive-X", "Quit"]);
+            "! Could not download  new.txt", "✓ Uploaded  old.txt", "", "Open work folder", "",
+            "Pause syncing for 2 hours", "Pause syncing for 8 hours", "Pause syncing for 24 hours", "Pause syncing until I resume", "", "Open Cloud-Drive-X", "Quit"]);
     }
 
     #[test]
@@ -438,6 +463,10 @@ mod tests {
         let first = |v: &Value| { let (l, i, _) = describe(v); (l[0].1.clone(), i) };
         assert_eq!(first(&json!([])), ("No account yet".into(), "idle"));
         assert_eq!(first(&one(true, "")), ("Up to date".into(), "idle"));
+        let mut held = one(true, "");
+        held[0]["paused"] = json!(true);
+        assert_eq!(first(&held), ("Paused".into(), "idle"));
+        assert!(describe(&held).0.iter().any(|l| l.0 == "resume") && !describe(&held).0.iter().any(|l| l.0.starts_with("pause:")));
         assert_eq!(first(&one(false, "")), ("Drives are stopped".into(), "idle"));
         assert_eq!(first(&one(true, "disk full")), ("Something needs attention".into(), "problem"));
         assert_eq!(short(&"é".repeat(60)).chars().count(), 37);

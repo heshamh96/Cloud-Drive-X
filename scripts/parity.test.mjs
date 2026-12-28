@@ -11,6 +11,6 @@ test("GUI and CLI offer the same actions", () => {
     .filter((c) => !["completion", "help", "serve"].includes(c));
   const rust = readFileSync("src-tauri/src/main.rs", "utf8").match(/ALLOWED[^=]*= &\[([^\]]*)\]/)[1].match(/[a-z]+/g);
   assert.deepEqual(rust.sort(), cli.sort());
-  const ui = readFileSync("ui/app.js", "utf8");
+  const ui = readFileSync("ui/app.js", "utf8") + readFileSync("ui/common.js", "utf8");
   for (const c of cli) assert.ok(ui.includes(`"${c}"`), `the window never uses "cdx ${c}"`);
 });

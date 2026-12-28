@@ -105,7 +105,7 @@ export function transfer(t, a, { twin, where } = {}) {
   return e;
 }
 
-const STATES = { looking: "Looking through the files…", stopped: "Waits until its drive is started", paused: "Paused" };
+const STATES = { held: "Waits until syncing goes on", looking: "Looking through the files…", stopped: "Waits until its drive is started", paused: "Paused" };
 // A move between two drives. buttons: what can be done with it.
 export function move(j, buttons) {
   const [from, to] = [j.from, j.to].map((s) => [s.slice(0, s.indexOf(":")), s.slice(s.indexOf(":") + 1)]);
@@ -130,3 +130,13 @@ export function move(j, buttons) {
 }
 const latest = new Map(), drives = new Map(); // moves as last reported, and what each account is called
 export function remember(accounts) { for (const a of accounts) if (a.name) drives.set(a.name, PROVIDERS[a.provider] + (accounts.some((b) => b !== a && b.provider === a.provider) ? ` (${a.email})` : "")); for (const a of accounts) for (const j of a.moves ?? []) latest.set(j.id, j); }
+
+// Pausing. name: one account, or none for all of them.
+export const PAUSES = [["2 hours", "2h"], ["8 hours", "8h"], ["24 hours", "24h"], ["Until I resume", ""]];
+export const pause = (time, name) => cdx("pause", ...(name ? [name] : []), ...(time ? ["--for", time] : []));
+export const resume = (name) => cdx("resume", ...(name ? [name] : []));
+export function pausedText(a) {
+  if (!a.pausedUntil) return "Paused until you resume";
+  const t = new Date(a.pausedUntil), today = t.toDateString() === new Date().toDateString();
+  return `Paused until ${t.toLocaleString([], today ? { timeStyle: "short" } : { weekday: "short", hour: "numeric", minute: "2-digit" })}`;
+}

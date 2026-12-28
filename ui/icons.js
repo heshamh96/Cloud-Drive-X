@@ -29,6 +29,7 @@ const SIGNS = {
   menu: line(`<path d="m5 4 6 15 2.3-6.2L19.5 10.5z"/>`),
   migrate: line(`<path d="M3 8h13M12.5 4.5 16 8l-3.5 3.5M21 16H8M11.5 12.5 8 16l3.5 3.5"/>`),
   pause: line(`<path d="M9 6v12M15 6v12"/>`),
+  more: `<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>`,
   trash: line(`<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10.3 10.5v5.5M13.7 10.5v5.5"/>`),
   leave: line(`<path d="M14 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7M11 12h9M16.5 8l4 4-4 4"/>`),
 };

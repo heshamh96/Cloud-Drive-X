@@ -1,4 +1,4 @@
-import { cdx, h, move, PROVIDERS, remember, shape, size, transfer } from "./common.js";
+import { cdx, h, move, pause, pausedText, PAUSES, PROVIDERS, remember, resume, shape, size, transfer } from "./common.js";
 import { logo, mark, picture, sign } from "./icons.js";
 
 const pickFolder = () => window.__TAURI__.dialog.open({ directory: true, title: "Choose an empty folder" });
@@ -332,11 +332,25 @@ function actions(label, run, waiting = "Working…", cls = "primary") {
   return h("div", {}, err, h("div", { class: "bar end" }, btn("Cancel", close), ok));
 }
 
+// A pause of this drive, or of all of them.
+async function setPause(what, done) {
+  try { await what(); toast(done); } catch (e) { toast(String(e)); }
+  refresh();
+}
+function pauseMenu(a) {
+  const all = h("input", { type: "checkbox", "aria-label": "Pause all my drives" });
+  const others = accounts.filter((b) => b.running).length > 1;
+  modal(h("h2", {}, "Pause syncing"), h("p", { class: "dim" }, "Your changes stay on this device and are sent afterwards. You can still open your files."),
+    h("div", { class: "pauses" }, PAUSES.map(([text, time]) => h("button", { type: "button", onclick: () => { $("dialog").close(); setPause(() => pause(time, all.checked ? "" : a.name), "Syncing is paused"); } }, text))),
+    others && h("div", { class: "bar" }, all, h("span", {}, "Pause all my drives")),
+    h("div", { class: "bar end" }, h("button", { type: "button", onclick: () => $("dialog").close() }, "Cancel")));
+}
 function stateText(a) {
   if (!a.running) return "Stopped";
   const live = activity.find((x) => x.name === a.name)?.transfers ?? [], n = (d) => live.filter((t) => t.direction === d).length;
   const moving = [n("up") && `Uploading ${n("up")}`, n("down") && `Downloading ${n("down")}`].filter(Boolean).join(", ");
   if (moving) return moving;
+  if (a.paused) return a.live.uploading ? `${pausedText(a)}, ${a.live.uploading} waiting` : pausedText(a);
   if (a.live.uploading) return "Syncing";
   return a.live.activity || "Up to date";
 }
@@ -362,9 +376,12 @@ function render() {
       h("div", { class: "grow" }, h("h2", {}, a.mountpoint.split("/").pop()),
         h("p", { class: "dim" }, pending || (a.running ? `${stateText(a)}. ${size(l.localUsed)} on this device${l.cloudTotal > 0 ? `, ${size(l.cloudUsed)} of ${size(l.cloudTotal)} used online` : ""}.` : "Stopped"))),
       a.running && iconBtn("folder", "Open folder", () => act("Opening…", ["open", a.name], "Opened"), "primary"),
-      a.running && iconBtn("sync", "Check now", () => act("Checking…", ["sync", a.name], "Checking for changes")),
+      a.running && !a.paused && small("sync", "Check for changes now", () => act("Checking…", ["sync", a.name], "Checking for changes"), "Check now"),
+      a.running && !a.paused && iconBtn("pause", "Pause", () => pauseMenu(a)),
       a.running ? iconBtn("stop", "Stop", () => act("Finishing uploads and stopping…", ["down", a.name], "Drive stopped"), "", { disabled: !!pending })
         : iconBtn("play", "Start", () => act("Starting…", ["up", a.name], "Drive started"), "primary", { disabled: !!pending })),
+    a.running && a.paused ? h("div", { class: "notice" }, sign("pause"), h("span", {}, `${pausedText(a)}. Changes stay on this device and are sent afterwards. You can still open your files.`),
+      h("button", { type: "button", class: "primary", onclick: () => setPause(() => resume(a.name), "Syncing goes on") }, "Resume")) : "",
     copies.size ? h("p", { class: "dim" }, `Copying ${[...copies].join(", ")}. Keep this app open.`) : "",
     l?.error ? h("p", { class: "error" }, l.error) : "",
     needsAddOn ? h("div", { class: "notice" }, sign("menu"), h("span", {}, "Files can't show which of your files are online yet."), btn("Install the add-on", setup, "", { disabled: !!pending })) : "",
@@ -386,6 +403,10 @@ window.__TAURI__.event.listen("activity", ({ payload }) => {
   remember(payload);
   const now = shape(payload);
   activity = payload;
+  for (const a of accounts) { // the panel may have paused it
+    const v = payload.find((x) => x.name === a.name);
+    if (v) [a.paused, a.pausedUntil] = [v.paused, v.pausedUntil];
+  }
   if (now === shown) return;
   shown = now;
   if (!pending && !$("dialog").open) render();

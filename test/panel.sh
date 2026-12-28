@@ -24,6 +24,6 @@ xdotool mousemove 150 330 click 1; sleep 1; [ -z "$(vis 'Cloud-Drive-X activity'
 click; xdotool mousemove $((X+180)) $((Y+415)) click 1; sleep 2; W=$(vis '^Cloud-Drive-X$'); [ -n "$W" ] && echo "ok Open app" || no "Open app"; import -window root $O/panel2.png
 pkill -f 'cloud-drive-x --panel'; sleep 2; [ "$(n)" = 1 ] && echo "ok comes back after a crash" || no "gone after a crash"
 for i in $(seq 30); do xwininfo -root -tree | grep -qE '"(cloud-drive-x|Cloud-Drive-X)".*(22x22|24x24)' && break; sleep .5; done; sleep 1
-click; import -window root $O/panel3.png; xdotool mousemove $((X+337)) $((Y+24)) click 1; sleep 2
+click; import -window root $O/panel3.png; xdotool mousemove $((X+337)) $((Y+24)) click 1; sleep .8; import -window root $O/panel4.png; xdotool key Up; sleep .3; xdotool key Return; sleep 2 # Quit is last in the menu
 kill -0 $A 2>/dev/null && no "Quit" || echo "ok Quit"; [ "$(n)" = 0 ] && echo "ok nothing left" || no "left running"; grep -v 'libEGL\|MESA\|dconf' $O/app.log | tail -5
 exit $BAD

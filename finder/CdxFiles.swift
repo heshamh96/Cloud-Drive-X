@@ -74,6 +74,7 @@ final class Drive {
         guard let p = try? JSONDecoder().decode(Problem.self, from: r.body) else { throw NSFileProviderError(.cannotSynchronize) }
         switch (p.code, p.item) {
         case ("missing", _): throw NSFileProviderError(.noSuchItem)
+        case ("paused", _): throw NSFileProviderError(.serverUnreachable) // macOS keeps the change and tries again
         case ("exists", let n?): throw NSError.fileProviderErrorForCollision(with: Item(n))
         case ("changed", let n?): throw NSError.fileProviderErrorForRejectedDeletion(of: Item(n))
         case ("expired", _): throw NSFileProviderError(.syncAnchorExpired)

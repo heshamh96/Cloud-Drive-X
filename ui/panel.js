@@ -1,11 +1,11 @@
-import { cdx, h, move, PROVIDERS, remember, shape, transfer } from "./common.js";
+import { cdx, h, move, pause, pausedText, PAUSES, PROVIDERS, remember, resume, shape, transfer } from "./common.js";
 import { logo, sign } from "./icons.js";
 
 const { core, event } = window.__TAURI__, $ = (id) => document.getElementById(id);
 document.documentElement.classList.toggle("linux", navigator.userAgent.includes("Linux"));
 const hide = () => core.invoke("panel", { action: "hide" });
 
-let shown = "", built = 0;
+let shown = "", built = 0, state = { some: false, all: false };
 function show(accounts) {
   remember(accounts);
   const now = shape(accounts);
@@ -16,9 +16,14 @@ function show(accounts) {
   const moving = all("transfers"), recent = all("recent").sort(([x], [y]) => new Date(y.ended) - new Date(x.ended)).slice(0, 20);
   const n = (d) => moving.filter(([t]) => t.direction === d).length, waiting = accounts.reduce((s, a) => s + a.waiting, 0);
   const moves = accounts.flatMap((a) => a.moves ?? []).filter((j) => j.state !== "done");
+  const running = accounts.filter((a) => a.running), held = running.filter((a) => a.paused), every = held.length > 0 && held.length === running.length;
+  state = { some: running.length > 0, all: every };
+  $("paused").hidden = !held.length;
+  $("paused").replaceChildren(sign("pause"), h("span", {}, every && new Set(held.map((a) => a.pausedUntil)).size === 1 ? pausedText(held[0])
+    : held.map((a) => `${twin(a) ? a.name : PROVIDERS[a.provider]}: ${pausedText(a)}`).join(". ")), h("button", { type: "button", class: "primary", onclick: () => change(() => resume()) }, "Resume"));
   const problem = accounts.find((a) => a.error)?.error;
   $("summary").textContent = [n("up") && `Uploading ${n("up")}`, n("down") && `Downloading ${n("down")}`].filter(Boolean).join(", ")
-    || (!accounts.length ? "No account yet" : !accounts.some((a) => a.running) ? "Drives are stopped" : problem ? "Something needs attention" : waiting ? "Syncing" : "Up to date");
+    || (!accounts.length ? "No account yet" : !accounts.some((a) => a.running) ? "Drives are stopped" : every ? "Paused" : problem ? "Something needs attention" : waiting ? "Syncing" : "Up to date");
   const rows = (list) => list.map(([t, a]) => transfer(t, a, { twin: twin(a) }));
   $("files").replaceChildren(...[
     problem && h("p", { class: "error" }, problem.split("\n")[0]),
@@ -33,9 +38,38 @@ function show(accounts) {
     h("button", { type: "button", title: "Open Cloud-Drive-X", onclick: () => core.invoke("panel", { action: "open" }) }, h("img", { src: "icon.svg", alt: "" }), h("span", {}, "Open app")));
 }
 
-$("quit").append(sign("power"));
-$("quit").onclick = () => core.invoke("panel", { action: "quit" });
-addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
+async function change(what) {
+  menu(false);
+  try { await what(); } catch (e) { $("files").prepend(h("p", { class: "error", role: "alert" }, String(e))); return; }
+  load();
+}
+function menu(open) {
+  const m = $("menu");
+  m.hidden = !open;
+  $("more").setAttribute("aria-expanded", String(open));
+  if (!open) return;
+  const item = (icon, text, onclick) => h("button", { type: "button", role: "menuitem", onclick }, icon ? sign(icon) : h("i", {}), text);
+  m.replaceChildren(...[
+    state.some && !state.all && h("p", { id: "pauses" }, "Pause syncing"),
+    ...(state.some && !state.all ? PAUSES.map(([text, time], i) => item(i ? "" : "pause", text, () => change(() => pause(time)))) : []),
+    state.some && state.all && item("play", "Resume syncing", () => change(() => resume())),
+    state.some && h("hr"),
+    item("power", "Quit", () => core.invoke("panel", { action: "quit" })),
+  ].filter(Boolean));
+  m.querySelector("button").focus();
+}
+$("more").append(sign("more"));
+$("more").onclick = () => menu($("menu").hidden);
+addEventListener("pointerdown", (e) => { if (!$("menu").hidden && !e.target.closest("#menu, #more")) menu(false); });
+addEventListener("blur", () => menu(false));
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { if ($("menu").hidden) hide(); else { menu(false); $("more").focus(); } }
+  if (!$("menu").hidden && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    const all = [...$("menu").querySelectorAll("button")], i = all.indexOf(document.activeElement);
+    all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length].focus();
+    e.preventDefault();
+  }
+});
 const load = () => cdx("activity").then(show, () => {});
 addEventListener("focus", () => { shown = ""; load(); });
 event.listen("activity", (e) => show(e.payload));
