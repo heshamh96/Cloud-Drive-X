@@ -44,11 +44,11 @@ final class Item: NSObject, NSFileProviderItem, NSFileProviderItemDecorating {
         return c
     }
     var itemVersion: NSFileProviderItemVersion {
-        NSFileProviderItemVersion(contentVersion: Data(n.ver.utf8), metadataVersion: Data("\(n.seq).\(n.full)".utf8))
+        NSFileProviderItemVersion(contentVersion: Data(n.ver.utf8), metadataVersion: Data("\(n.seq).\(n.full).2".utf8))
     }
     // One mark for everything on this Mac. The rest gets Apple's own cloud.
     var decorations: [NSFileProviderItemDecorationIdentifier]? {
-        n.id != "root" && n.full ? [.init(actions + "here")] : nil
+        n.id != "root" && n.full ? [.init(actions + "ondevice")] : nil
     }
     var userInfo: [AnyHashable: Any]? { ["kept": n.kept, "here": n.here, "drive": n.id == "root"] }
     var contentPolicy: NSFileProviderContentPolicy { n.kept ? .downloadEagerlyAndKeepDownloaded : .inherited }

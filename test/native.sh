@@ -49,6 +49,6 @@ mv "$D/docs" "$D/papers"; check "rename keeps the mark" 20 '"$X" ls cdxtest: | g
 "$X" down cdxtest; echo offline > "$D/offline.txt"; echo while-off > "$C/while.txt"; "$X" up cdxtest
 check "changes made while stopped go up" 40 'grep -q offline "$C/offline.txt"'
 check "and online ones come down" 30 'grep -q while-off "$D/while.txt"'
-"$X" logout cdxtest
+wait_for 30 '"$X" logout cdxtest' # it refuses while files are uploading
 check "sign-out removes it, files stay online" 10 '[ ! -e "$D" ] && [ ! -L "$D" ] && [ -s "$C/hello.txt" ] && ! ls "$HOME/Library/CloudStorage" | grep -q cdx-native-test'
 exit $bad

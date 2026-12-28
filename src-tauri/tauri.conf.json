@@ -20,7 +20,8 @@
       "signingIdentity": "-",
       "files": {
         "PlugIns/CdxFiles.appex": "finder/CdxFiles.appex",
-        "MacOS/cdx-files": "finder/cdx-files"
+        "MacOS/cdx-files": "finder/cdx-files",
+        "Resources/OnDevice.icns": "../finder/OnDevice.icns"
       }
     }
   }
