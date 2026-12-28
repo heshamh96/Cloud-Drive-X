@@ -111,6 +111,15 @@ fn login_again() -> Result<(), String> {
     if url.is_empty() {
         return Err("The sign-in page is not ready yet".into());
     }
+    browse(&url)
+}
+
+#[tauri::command]
+fn privacy() -> Result<(), String> {
+    browse("https://cdx.meta-thinking.net/privacy.html")
+}
+
+fn browse(url: &str) -> Result<(), String> {
     let open = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
     let mut c = Command::new(open).arg(url).spawn().map_err(|e| e.to_string())?;
     std::thread::spawn(move || c.wait());
@@ -219,7 +228,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![cdx, login_again, login_cancel, at_login, panel, newer, restart])
+        .invoke_handler(tauri::generate_handler![cdx, login_again, login_cancel, privacy, at_login, panel, newer, restart])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
             if hidden {

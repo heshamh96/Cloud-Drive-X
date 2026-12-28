@@ -260,7 +260,8 @@ function appSettings() {
     row("up", "Upload speed", "The most syncing may use to send your changes.", speedLimit("up", "Upload speed limit")),
     accounts.length > 0 && h("h3", { class: "past" }, "Space on this device"),
     accounts.length > 0 && h("p", { class: "dim" }, `The most each drive may use here${free ? `. This device has ${size(free)} free` : ""}. Above the limit, files that are safely online and that you used least go back to online only.`),
-    accounts.map((a) => row(logo(a.provider), PROVIDERS[a.provider], `${a.email}${a.running ? `, using ${size(a.live.localUsed)}` : ""}`, limit(a))));
+    accounts.map((a) => row(logo(a.provider), PROVIDERS[a.provider], `${a.email}${a.running ? `, using ${size(a.live.localUsed)}` : ""}`, limit(a))),
+    h("h3", { class: "past" }, "Privacy"), privacy());
 }
 const BIN = { google: "the trash in Google Drive", onedrive: "the recycle bin in OneDrive" };
 function remove(a, at, name, dir) {
@@ -277,11 +278,17 @@ function signOut(a) {
 // The two services, as large buttons.
 const services = (pick) => h("div", { class: "services" }, ["google", "onedrive"].map((k) => h("button", { type: "button", onclick: () => pick(k) }, logo(k, "big"), h("b", {}, PROVIDERS[k]))));
 
+// What the app does with their files, shown wherever people sign in.
+const privacy = () => h("p", { class: "privacy" }, "Cloud-Drive-X can see, change and delete the files in the drive you add, so that they work as a folder. Files and sign-in go only between this device and Google or Microsoft, never to us. ",
+  h("button", { type: "button", onclick: openPrivacy }, "Privacy policy"));
+const openPrivacy = () => window.__TAURI__.core.invoke("privacy").catch((e) => toast(String(e)));
+
 function login() {
   const f = {};
   const field = (key, label, hint, type = "text") => h("label", {}, label, (f[key] = h("input", { type, autocomplete: "off" })), hint && h("small", {}, hint));
   modal(h("h2", {}, "Add account"), h("p", { class: "dim" }, "Where are your files?"),
     services((kind) => signIn(kind, [["name", "--name"], ["id", "--client-id"], ["secret", "--client-secret"]].filter(([k]) => f[k].value.trim()).map(([k, flag]) => `${flag}=${f[k].value.trim()}`))),
+    privacy(),
     h("details", {}, h("summary", {}, "Advanced"),
       field("name", "Account name", "A short name for the command line, for example work."),
       field("id", "Your own client ID"), field("secret", "Your own client secret", null, "password")),
@@ -385,7 +392,7 @@ function render() {
   if (!a) {
     $("main").replaceChildren(h("div", { class: "empty" }, h("h2", {}, "Your cloud files, in your file manager"),
       h("p", { class: "dim" }, "Choose where your files are and sign in. They appear as a normal folder and download when you open them."),
-      services((k) => signIn(k))));
+      services((k) => signIn(k)), privacy()));
     return;
   }
   const views = { files: ["Files", filesView, "folder"], activity: ["Activity", activityView, "activity"], settings: ["Settings", settingsView, "settings"] };
