@@ -15,7 +15,7 @@ function h(tag, props = {}, ...kids) {
 }
 const btn = (text, onclick, cls, extra = {}) => h("button", { class: cls, onclick, type: "button", ...extra }, text);
 
-let menuOn = false, menuHint = "", accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", pending = "", toastTimer;
+let atLogin = false, activity = [], menuOn = false, menuHint = "", accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", pending = "", toastTimer;
 const account = () => accounts.find((a) => a.name === current);
 const PROVIDERS = { google: "Google Drive", onedrive: "OneDrive", local: "Test drive" };
 const STATUS = { online: "Online only", partial: "Partly on device", local: "On this device", uploading: "Uploading", folder: "" };
@@ -53,7 +53,7 @@ async function act(label, args, done) {
 
 async function refresh() {
   try {
-    accounts = await cdx("status");
+    [accounts, activity] = await Promise.all([cdx("status"), cdx("activity")]);
   } catch (e) {
     toast(String(e));
   }
@@ -156,6 +156,17 @@ function addMirror(a) {
     }));
 }
 
+function activityView(a) {
+  const v = activity.find((x) => x.name === a.name), name = (t) => t.path.split("/").pop();
+  if (!v?.running) return h("p", { class: "dim" }, "Start this drive to see what it is doing.");
+  const row = (t, state, extra) => h("div", { class: "row" }, h("div", {}, h("h3", {}, name(t)), h("p", { class: t.error ? "error" : "dim" }, state)), extra);
+  const live = v.transfers.map((t) => row(t, `${t.direction === "up" ? "Uploading" : "Downloading"}, ${size(t.done)}${t.size > 0 ? ` of ${size(t.size)}` : ""}`,
+    t.size > 0 && h("progress", { max: t.size, value: t.done, "aria-label": name(t) })));
+  const past = v.recent.map((t) => row(t, t.error || `${t.direction === "up" ? "Uploaded" : "Downloaded"} at ${new Date(t.ended).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`));
+  return h("div", {}, live.length ? live : h("p", { class: "dim" }, "Nothing is on its way."), v.waiting ? h("p", { class: "dim" }, `${v.waiting} more waiting`) : "",
+    past.length ? h("h3", { class: "past" }, "Recently") : "", past);
+}
+
 function settingsView(a) {
   const G = 2 ** 30, options = [5, 10, 20, 50, 100, 200].map((g) => [g * G, `${g} GB`]);
   if (a.cacheLimit && !options.some(([v]) => v === a.cacheLimit)) options.push([a.cacheLimit, size(a.cacheLimit)]);
@@ -166,10 +177,16 @@ function settingsView(a) {
   auto.checked = a.autostart;
   const menu = h("input", { type: "checkbox", "aria-label": "Right-click actions", onchange: async (e) => { const r = await act("Saving…", ["menu", e.target.checked ? "on" : "off"], "Right-click actions updated"); if (r) menuOn = r.menu; menuHint = r.hint || ""; render(); } });
   menu.checked = menuOn;
+  const icon = h("input", { type: "checkbox", "aria-label": "Show the icon at login", onchange: async (e) => {
+    try { atLogin = await window.__TAURI__.core.invoke("at_login", { on: e.target.checked }); toast("Saved"); } catch (x) { toast(String(x)); }
+    render();
+  } });
+  icon.checked = atLogin;
   const row = (t, d, c) => h("div", { class: "row" }, h("div", {}, h("h3", {}, t), h("p", { class: "dim" }, d)), c);
   return h("div", {},
     row("Space on this device", "Above this, the least recently used files go back to online only. Kept files always stay.", sel),
     row("Start at login", "The drive appears without opening this app.", auto),
+    row("Show the icon at login", "Opens this app at login with only its icon in the menu bar or top bar. Applies to all accounts.", icon),
     row("Right-click actions", "Free up space, keep, share and copy from your file manager. Applies to all accounts." + (menuHint ? " " + menuHint : ""), menu),
     row("Folder", a.mountpoint, btn("Open", () => act("Opening…", ["open", a.name], "Opened"), "", { disabled: !a.running })),
     row("Sign out", "Removes the drive from this device. Your online files are not changed.", btn("Sign out", () => signOut(a), "bad")));
@@ -222,7 +239,10 @@ function actions(label, run, waiting = "Working…") {
 
 function stateText(a) {
   if (!a.running) return "Stopped";
-  if (a.live.uploading) return `Uploading ${a.live.uploading}`;
+  const live = activity.find((x) => x.name === a.name)?.transfers ?? [], n = (d) => live.filter((t) => t.direction === d).length;
+  const moving = [n("up") && `Uploading ${n("up")}`, n("down") && `Downloading ${n("down")}`].filter(Boolean).join(", ");
+  if (moving) return moving;
+  if (a.live.uploading) return "Syncing";
   return a.live.activity || "Up to date";
 }
 function render() {
@@ -237,7 +257,7 @@ function render() {
       h("div", {}, btn("Add account", login, "primary"))));
     return;
   }
-  const views = { files: ["Files", filesView], synced: ["Synced folders", syncedView], settings: ["Settings", settingsView] };
+  const views = { files: ["Files", filesView], activity: ["Activity", activityView], synced: ["Synced folders", syncedView], settings: ["Settings", settingsView] };
   const l = a.live;
   $("main").replaceChildren(
     h("div", { class: "bar" },
@@ -255,5 +275,7 @@ function render() {
 
 $("add").onclick = login;
 cdx("menu", "status").then((r) => { menuOn = r.menu; render(); }, () => {});
+window.__TAURI__.core.invoke("at_login", { on: null }).then((v) => { atLogin = v; render(); }, () => {});
 refresh();
 setInterval(() => { if (!pending && !document.hidden && !$("dialog").open) refresh(); }, 5000);
+setInterval(async () => { if (tab === "activity" && !pending && !document.hidden) { activity = await cdx("activity"); render(); } }, 1500);

@@ -33,8 +33,10 @@ func signal(_ m: NSFileProviderManager) {
 switch args[0] {
 case "add":
     guard args.count == 3 else { stop("add needs a name") }
-    let d = known ?? NSFileProviderDomain(identifier: id, displayName: args[2])
-    if known == nil { check("add", wait { r in NSFileProviderManager.add(d) { r($0) } }) }
+    // Adding a known drive under another name renames it; local copies stay.
+    let same = known?.displayName == args[2]
+    let d = same ? known! : NSFileProviderDomain(identifier: id, displayName: args[2])
+    if !same { check("add", wait { r in NSFileProviderManager.add(d) { r($0) } }) }
     let m = manager(d)
     let _: Error? = wait { r in m.reconnect { r($0) } }
     let (url, e): (URL?, Error?) = wait { r in m.getUserVisibleURL(for: .rootContainer) { r(($0, $1)) } }

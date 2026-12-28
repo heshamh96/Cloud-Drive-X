@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>net.meta-thinking.cloud-drive-x.files</string>
-<key>CFBundleName</key><string>Cloud-Drive-X</string>
-<key>CFBundleDisplayName</key><string>Cloud-Drive-X</string>
+<key>CFBundleName</key><string>CDX</string>
+<key>CFBundleDisplayName</key><string>CDX</string>
 <key>CFBundleExecutable</key><string>CdxFiles</string>
 <key>CFBundlePackageType</key><string>XPC!</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>

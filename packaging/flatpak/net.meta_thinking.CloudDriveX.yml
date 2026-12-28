@@ -13,7 +13,10 @@ finish-args:
   - --filesystem=home
   # Mounting a drive and starting it at login both happen on the host.
   - --talk-name=org.freedesktop.Flatpak
+  # The icon in the top bar.
+  - --talk-name=org.kde.StatusNotifierWatcher
 modules:
+  - shared-modules/libayatana-appindicator/libayatana-appindicator-gtk3.json
   - name: cloud-drive-x
     buildsystem: simple
     build-commands:

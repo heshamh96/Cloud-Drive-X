@@ -47,6 +47,8 @@ td.act button { padding: 3px 8px; font-size: 12.5px; }
 .name:hover { background: none; text-decoration: underline; }
 .row { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .row > div:first-child { flex: 1; min-width: 220px; overflow-wrap: anywhere; }
+.past { margin-top: 22px; }
+progress { width: 160px; accent-color: var(--accent); }
 .empty { max-width: 46ch; margin: 14vh auto 0; display: grid; gap: 14px; }
 input, select { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; }
 dialog { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 22px; width: min(440px, 92vw); }

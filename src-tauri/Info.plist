@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+<!-- Finder puts the app's shown name before each drive: "CDX - name". -->
+<key>LSHasLocalizedDisplayName</key><true/>
 <key>UTExportedTypeDeclarations</key><array><dict>
 <key>UTTypeIdentifier</key><string>net.meta-thinking.cloud-drive-x.badge.here</string>
 <key>UTTypeDescription</key><string>On this Mac</string>
