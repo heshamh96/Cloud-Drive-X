@@ -15,7 +15,7 @@ cask "cloud-drive-x" do
   desc "Google Drive and OneDrive in Finder, with files that download on demand"
   homepage "https://cdx.meta-thinking.net/"
 
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "Cloud-Drive-X.app"
 
