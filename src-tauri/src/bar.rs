@@ -85,11 +85,19 @@ fn clicked(app: &AppHandle) {
     win.move_(x, y);
     let _ = w.show();
     win.move_(x, y); // some window managers place it themselves when it appears
-    // Without the time of the click, the desktop may show it without focus,
-    // and then neither Escape nor a click elsewhere would close it.
+    let _ = w.with_webview(|v| v.inner().grab_focus());
+    focus(win, 5);
+}
+
+/// Without focus, neither Escape nor a click elsewhere would close the panel.
+/// Desktops want the time of the request, and ignore one that comes too early.
+fn focus(win: gtk::ApplicationWindow, tries: u32) {
+    if tries == 0 || win.is_active() || !win.is_visible() {
+        return;
+    }
     let now = win.window().and_then(|x| x.downcast::<gdkx11::X11Window>().ok()).map_or(0, |x| gdkx11::functions::x11_get_server_time(&x));
     win.present_with_time(now);
-    let _ = w.with_webview(|v| v.inner().grab_focus());
+    glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || focus(win, tries - 1));
 }
 
 /// The whole life of the second process.
