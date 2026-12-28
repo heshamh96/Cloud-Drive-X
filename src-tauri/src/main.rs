@@ -15,7 +15,7 @@ static ICON: AtomicBool = AtomicBool::new(false);
 
 /// Everything the window can do is one of these cdx commands.
 const ALLOWED: &[&str] = &[
-    "login", "logout", "status", "ls", "free", "keep", "unkeep", "link", "mirror", "limit",
+    "login", "logout", "status", "ls", "free", "delete", "keep", "unkeep", "link", "mirror", "limit",
     "autostart", "open", "up", "down", "sync", "copy", "menu", "activity",
 ];
 
@@ -198,6 +198,11 @@ fn main() {
         .setup(move |app| {
             let icon = tray::start(app.handle());
             ICON.store(icon, Ordering::Relaxed);
+            // After an update, running drives move to the new version once idle.
+            std::thread::spawn(|| loop {
+                let _ = run(vec!["up".into(), "--running".into()]);
+                std::thread::sleep(std::time::Duration::from_secs(900));
+            });
             if hidden && icon {
                 #[cfg(target_os = "macos")]
                 app.set_activation_policy(tauri::ActivationPolicy::Accessory);

@@ -18,6 +18,10 @@ compile() { $native swiftc -O -swift-version 5 -target "$arch-apple-macos13.0" "
 sign() { codesign --force --options runtime $opts --sign "$SIGN" "$@"; }
 
 app=$out/CdxFiles.appex; mkdir -p "$app/Contents/MacOS"; cp Info.plist "$app/Contents/"
+# Finder remembers icons and menus by version, so each build needs its own.
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../src-tauri/Cargo.toml | head -1)
+plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "$(date -u +%Y%m%d.%H%M%S)" "$app/Contents/Info.plist"
 compile -parse-as-library -application-extension -module-name CdxFiles -framework FileProvider \
   -Xlinker -e -Xlinker _NSExtensionMain CdxFiles.swift Socket.swift -o "$app/Contents/MacOS/CdxFiles"
 sign --entitlements entitlements.plist "$app"

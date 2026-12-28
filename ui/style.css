@@ -24,6 +24,9 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.primary:hover { background: #2f74ea; }
 button.quiet { border-color: transparent; color: var(--link); justify-content: flex-start; }
 button.bad { color: var(--bad); }
+button.small.bad:not(:hover) { color: inherit; }
+button.danger { background: #c93a2d; border-color: #c93a2d; color: #fff; font-weight: 600; }
+button.danger:hover { background: #b23126; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .account { border-color: transparent; border-radius: 9px; padding: 10px; gap: 11px; align-items: flex-start; justify-content: flex-start; text-align: left; width: 100%; white-space: normal; }
 .account > span { flex: 1; min-width: 0; }

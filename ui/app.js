@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 const btn = (text, onclick, cls, extra = {}) => h("button", { class: cls, onclick, type: "button", ...extra }, text);
 const iconBtn = (icon, text, onclick, cls, extra = {}) => h("button", { class: cls, onclick, type: "button", ...extra }, sign(icon), text);
 // A button of only a picture: its words show on hover and are read aloud.
-const small = (icon, text, onclick, label) => h("button", { class: "small", type: "button", onclick, title: text, "aria-label": label }, sign(icon));
+const small = (icon, text, onclick, label, cls = "") => h("button", { class: `small ${cls}`, type: "button", onclick, title: text, "aria-label": label }, sign(icon));
 const space = () => h("span", { class: "space" }); // keeps the buttons of all rows in line
 const meter = (used, total, label) => total > 0 && h("meter", { min: 0, max: total, value: used, high: total * 0.9, "aria-label": label });
 
@@ -81,7 +81,8 @@ function filesView(a) {
         e.dir || e.status === "local" || e.status === "partial"
           ? small("free", "Free up space", () => act("Freeing up space…", ["free", at], freed), `Free up space from ${name}`) : space(),
         small("copy", "Copy to…", () => copyTo(at, name, e.dir), `Copy ${name} to another place`),
-        e.dir ? space() : small("link", "Create a sharing link", () => share(at, name), `Share ${name}`)));
+        e.dir ? space() : small("link", "Create a sharing link", () => share(at, name), `Share ${name}`),
+        small("trash", "Delete from this device and the cloud", () => remove(a, at, name, e.dir), `Delete ${name}`, "bad")));
   });
   return h("div", {}, crumbs, h("table", {},
     h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Where"), h("th", {}, "Size"), h("th", { class: "date" }, "Changed"), h("th", {}, ""))),
@@ -183,6 +184,13 @@ function settingsView(a) {
     row("folder", "Folder", a.mountpoint, btn("Open", () => act("Opening…", ["open", a.name], "Opened"), "", { disabled: !a.running })),
     row("leave", "Sign out", "Removes the drive from this device. Your online files are not changed.", btn("Sign out", () => signOut(a), "bad")));
 }
+const BIN = { google: "the trash in Google Drive", onedrive: "the recycle bin in OneDrive" };
+function remove(a, at, name, dir) {
+  const cloud = PROVIDERS[a.provider];
+  modal(h("h2", {}, `Delete ${name}?`), h("p", {}, `This deletes ${dir ? "the folder and everything in it" : "the file"} from this device and from ${cloud}. You can restore it from ${BIN[a.provider] ?? "the trash online"}.`),
+    h("p", { class: "dim" }, "To only remove the copy on this device, use Free up space."),
+    actions("Delete", async () => { await cdx("delete", "--yes", at); toast(`${name} was deleted`); }, "Deleting…", "danger"));
+}
 function signOut(a) {
   modal(h("h2", {}, `Sign out of ${a.email}?`), h("p", {}, "The drive disappears from this device. Your online files are not changed."),
     actions("Sign out", async () => { const r = await cdx("logout", a.name); toast(`Signed out of ${a.email}` + (r.left ? `. macOS kept files that may not be online in ${r.left}` : "")); }));
@@ -249,8 +257,8 @@ function modal(...kids) {
   if (!$("dialog").open) $("dialog").showModal();
 }
 // The action's error stays in the dialog, beside what caused it.
-function actions(label, run, waiting = "Working…") {
-  const err = h("p", { class: "error", role: "alert", hidden: true }), ok = h("button", { class: "primary", type: "submit" }, label);
+function actions(label, run, waiting = "Working…", cls = "primary") {
+  const err = h("p", { class: "error", role: "alert", hidden: true }), ok = h("button", { class: cls, type: "submit" }, label);
   ok.onclick = async () => {
     ok.disabled = true; ok.textContent = waiting; err.hidden = true;
     try {
