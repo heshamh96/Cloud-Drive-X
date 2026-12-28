@@ -24,7 +24,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.primary:hover { background: #2f74ea; }
 button.quiet { border-color: transparent; color: var(--link); justify-content: flex-start; }
 button.bad { color: var(--bad); }
-button.small.bad:not(:hover) { color: inherit; }
+button.small.bad:not(:hover, :focus-visible) { color: var(--dim); }
 button.danger { background: #c93a2d; border-color: #c93a2d; color: #fff; font-weight: 600; }
 button.danger:hover { background: #b23126; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

@@ -44,6 +44,8 @@ sleep 8; check "and it does not come back by itself" 1 '[ "$(st docs/deep/d.txt)
 "$X" keep cdxtest:docs; check "keeping it again downloads it again" 30 '[ "$(st docs/deep/d.txt)" = local ]'
 echo later > "$C/docs/later.txt"; check "new files in a kept folder download" 40 '[ "$(st docs | sort -u)" = local ]'
 mv "$D/docs" "$D/papers"; check "rename keeps the mark" 20 '"$X" ls cdxtest: | grep papers | grep -q kept'
+echo bye > "$D/bye.txt"; check "a file to delete is online" 20 '[ -f "$C/bye.txt" ]'
+"$X" delete --yes cdxtest:bye.txt >/dev/null; check "delete removes it online and in Finder" 20 '[ ! -e "$C/bye.txt" ] && [ ! -e "$D/bye.txt" ]'
 "$X" free cdxtest:papers; check "free removes the mark" 15 '[ "$(st papers/deep)" = online ] && grep -q deep "$C/papers/deep/d.txt"'
 
 "$X" down cdxtest; echo offline > "$D/offline.txt"; echo while-off > "$C/while.txt"; "$X" up cdxtest

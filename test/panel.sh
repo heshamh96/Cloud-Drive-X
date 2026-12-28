@@ -15,10 +15,12 @@ click; P=$(vis 'Cloud-Drive-X activity'); [ -n "$P" ] && echo "ok opens $(xdotoo
 import -window root $O/panel1.png
 click 1 .8; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok second click closes" || no "still open"
 click 3; [ -n "$(vis 'Cloud-Drive-X activity')" ] && echo "ok right click opens" || no "right click"
-xdotool key Escape; sleep .8; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok Escape closes" || no "Escape"
-click; X=$(xdotool getwindowgeometry --shell $(vis 'Cloud-Drive-X activity') | grep -E 'X|Y' | tr '\n' ';'); eval "$X"
-xdotool mousemove $((X+300)) $((Y+410)) click 1; sleep 2; W=$(vis '^Cloud-Drive-X$'); [ -n "$W" ] && echo "ok Open app" || no "Open app"; import -window root $O/panel2.png
+echo "focus: $(xdotool getwindowfocus getwindowname)"; xdotool key Escape; sleep .8; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok Escape closes" || no "Escape"
+X=914; Y=54
+xmessage -geometry 200x100+100+300 other >/dev/null 2>&1 & sleep 1.5; click
+xdotool mousemove 150 330 click 1; sleep 1; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok a click elsewhere closes" || no "stays open after a click elsewhere"
+click; xdotool mousemove $((X+180)) $((Y+415)) click 1; sleep 2; W=$(vis '^Cloud-Drive-X$'); [ -n "$W" ] && echo "ok Open app" || no "Open app"; import -window root $O/panel2.png
 pkill -f 'cloud-drive-x --panel'; sleep 2; [ "$(n)" = 1 ] && echo "ok comes back after a crash" || no "gone after a crash"; sleep 2
-click; X=$(xdotool getwindowgeometry --shell $(vis 'Cloud-Drive-X activity') | grep -E 'X|Y' | tr '\n' ';'); eval "$X"; xdotool mousemove $((X+337)) $((Y+24)) click 1; sleep 2
+click; import -window root $O/panel3.png; xdotool mousemove $((X+337)) $((Y+24)) click 1; sleep 2
 kill -0 $A 2>/dev/null && no "Quit" || echo "ok Quit"; [ "$(n)" = 0 ] && echo "ok nothing left" || no "left running"; grep -v 'libEGL\|MESA\|dconf' $O/app.log | tail -5
 exit $BAD

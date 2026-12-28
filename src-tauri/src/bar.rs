@@ -85,7 +85,11 @@ fn clicked(app: &AppHandle) {
     win.move_(x, y);
     let _ = w.show();
     win.move_(x, y); // some window managers place it themselves when it appears
-    let _ = w.set_focus();
+    // Without the time of the click, the desktop may show it without focus,
+    // and then neither Escape nor a click elsewhere would close it.
+    let now = win.window().and_then(|x| x.downcast::<gdkx11::X11Window>().ok()).map_or(0, |x| gdkx11::functions::x11_get_server_time(&x));
+    win.present_with_time(now);
+    let _ = w.with_webview(|v| v.inner().grab_focus());
 }
 
 /// The whole life of the second process.
@@ -106,6 +110,15 @@ pub fn main() {
                 .skip_taskbar(true)
                 .visible(false)
                 .build()?;
+            if let Some(win) = app.get_webview_window("panel").and_then(|w| w.gtk_window().ok()) {
+                let app = app.handle().clone();
+                win.connect_key_press_event(move |_, key| {
+                    if key.keyval() == gtk::gdk::keys::constants::Escape {
+                        crate::tray::hide(&app);
+                    }
+                    glib::Propagation::Proceed
+                });
+            }
             let icon = unsafe { ffi::gtk_status_icon_new() };
             ICON.store(icon, Ordering::Relaxed);
             draw("idle");

@@ -25,12 +25,12 @@ jobs:
           echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
       - run: npm ci && npm run cdx && npm test && npx tauri build --no-bundle
       - run: cd src-tauri && cargo test --release --features tauri/custom-protocol
+      - uses: actions/upload-artifact@v4
+        with: {name: "app-${{ matrix.os }}", path: src-tauri/target/release/cloud-drive-x}
       - run: sudo apt-get install -yqq xvfb openbox stalonetray xdotool x11-utils imagemagick dbus-x11 && dbus-run-session -- bash test/panel.sh "$PWD/src-tauri/target/release" "$PWD/pictures"
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "pictures-${{ matrix.os }}", path: pictures}
-      - uses: actions/upload-artifact@v4
-        with: {name: "app-${{ matrix.os }}", path: src-tauri/target/release/cloud-drive-x}
       - run: |
           mkdir -p packaging/flatpak/bin
           cp src-tauri/target/release/{cloud-drive-x,cdx} cdx-cli/packaging/flatpak/fusermount3 packaging/flatpak/bin/
