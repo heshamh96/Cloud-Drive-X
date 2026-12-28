@@ -31,7 +31,7 @@ let shown = "", settings = false, atLogin = false, activity = [], menuOn = false
 const account = () => accounts.find((a) => a.name === current);
 const STATUS = { online: "Online only", partial: "Partly on device", local: "On this device", uploading: "Uploading", downloading: "Downloading", folder: "" };
 // A kept file that is not here yet is on its way, which "online only" hides.
-const whereText = (e, a) => (coming(e) && e.status !== "downloading" ? (a.paused ? "Paused" : e.dir ? "Downloading" : "Waiting to download") : STATUS[e.status]);
+const whereText = (e, a) => (coming(e) && e.status !== "downloading" ? (a.paused ? "Paused" : e.dir ? "Downloading" : "Waiting to download") : e.status === "uploading" && !e.dir && (a.paused || a.live.offline) ? "Waiting to upload" : STATUS[e.status]);
 
 function toast(msg) {
   $("toast").textContent = msg;
