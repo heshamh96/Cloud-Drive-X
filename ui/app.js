@@ -11,7 +11,7 @@ const small = (icon, text, onclick, label, cls = "") => h("button", { class: `sm
 const space = () => h("span", { class: "space" }); // keeps the buttons of all rows in line
 const meter = (used, total, label) => total > 0 && h("meter", { min: 0, max: total, value: used, high: total * 0.9, "aria-label": label });
 
-let atLogin = false, activity = [], menuOn = false, needsAddOn = false, accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", pending = "", toastTimer;
+let settings = false, atLogin = false, activity = [], menuOn = false, needsAddOn = false, accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", pending = "", toastTimer;
 const account = () => accounts.find((a) => a.name === current);
 const STATUS = { online: "Online only", partial: "Partly on device", local: "On this device", uploading: "Uploading", folder: "" };
 
@@ -58,7 +58,7 @@ async function list() {
   }
   render();
 }
-function go(path) { dir = path; entries = null; render(); list(); }
+function go(path) { settings = false; dir = path; entries = null; render(); list(); }
 
 function filesView(a) {
   if (!a.running) return h("p", { class: "dim" }, "Start this drive to see its files.");
@@ -159,30 +159,50 @@ async function setup() {
   if (r) menuState(r);
 }
 
-function settingsView(a) {
+const row = (i, t, d, c) => h("div", { class: "row" }, typeof i === "string" ? sign(i) : i, h("div", {}, h("h3", {}, t), h("p", { class: "dim" }, d)), c);
+const check = (label, on, change) => {
+  const c = h("input", { type: "checkbox", "aria-label": label, disabled: !!pending, onchange: (e) => change(e.target.checked) });
+  c.checked = on;
+  return c;
+};
+function limit(a) {
   const G = 2 ** 30, options = [5, 10, 20, 50, 100, 200].map((g) => [g * G, `${g} GB`]);
   if (a.cacheLimit && !options.some(([v]) => v === a.cacheLimit)) options.push([a.cacheLimit, size(a.cacheLimit)]);
   options.sort((x, y) => x[0] - y[0]).push([0, "No limit"]);
-  const sel = h("select", { "aria-label": "Space limit", onchange: (e) => act("Saving…", ["limit", a.name, e.target.value === "0" ? "off" : `${e.target.value}B`], "Space limit saved") },
+  return h("select", { "aria-label": `Space limit for ${a.email}`, onchange: (e) => act("Saving…", ["limit", a.name, e.target.value === "0" ? "off" : `${e.target.value}B`], "Space limit saved") },
     options.map(([v, t]) => h("option", { value: v, selected: v === a.cacheLimit }, t)));
-  const auto = h("input", { type: "checkbox", "aria-label": "Start at login", onchange: (e) => act("Saving…", ["autostart", a.name, e.target.checked ? "on" : "off"], e.target.checked ? "Starts when you log in" : "No longer starts at login") });
-  auto.checked = a.autostart;
-  const menu = h("input", { type: "checkbox", "aria-label": "Right-click actions", onchange: async (e) => { const r = await act("Saving…", ["menu", e.target.checked ? "on" : "off"], "Right-click actions updated"); if (r) menuState(r); } });
-  menu.checked = menuOn;
-  const icon = h("input", { type: "checkbox", "aria-label": "Show the icon at login", onchange: async (e) => {
-    try { atLogin = await window.__TAURI__.core.invoke("at_login", { on: e.target.checked }); toast("Saved"); } catch (x) { toast(String(x)); }
-    render();
-  } });
-  icon.checked = atLogin;
-  const row = (i, t, d, c) => h("div", { class: "row" }, sign(i), h("div", {}, h("h3", {}, t), h("p", { class: "dim" }, d)), c);
+}
+
+function settingsView(a) {
   return h("div", {},
-    row("disk", "Space on this device", "Above this, the least recently used files go back to online only. Kept files always stay.", sel),
-    row("power", "Start at login", "The drive appears without opening this app.", auto),
-    row("bar", "Show the icon at login", "Opens this app at login with only its icon in the menu bar or top bar. Applies to all accounts.", icon),
-    row("menu", "Right-click actions", "Free up space, keep, share and copy from your file manager. Applies to all accounts.", menu),
-    needsAddOn && row("menu", "Markers in Files", "Ubuntu and other GNOME systems need a small add-on to show which files are online. Your system asks for your password, then Files restarts.", iconBtn("down", "Install", setup, "primary", { disabled: !!pending })),
+    row("disk", "Space on this device", "Above this, the least recently used files go back to online only. Kept files always stay.", limit(a)),
+    row("power", "Start this drive at login", "It appears without opening this app.",
+      check("Start this drive at login", a.autostart, (on) => act("Saving…", ["autostart", a.name, on ? "on" : "off"], on ? "Starts when you log in" : "No longer starts at login"))),
     row("folder", "Folder", a.mountpoint, btn("Open", () => act("Opening…", ["open", a.name], "Opened"), "", { disabled: !a.running })),
     row("leave", "Sign out", "Removes the drive from this device. Your online files are not changed.", btn("Sign out", () => signOut(a), "bad")));
+}
+
+/// What applies to the whole app, opened from the bottom left.
+function appSettings() {
+  const free = accounts.find((a) => a.live?.diskFree > 0)?.live.diskFree;
+  const start = async (on) => {
+    pending = "Saving…"; render();
+    try {
+      atLogin = await window.__TAURI__.core.invoke("at_login", { on });
+      for (const a of accounts) if (a.autostart !== on) await cdx("autostart", a.name, on ? "on" : "off");
+      toast(on ? "Starts when you log in" : "No longer starts at login");
+    } catch (x) { toast(String(x)); }
+    pending = ""; await refresh();
+  };
+  return h("div", {},
+    h("div", { class: "bar" }, h("div", { class: "grow" }, h("h2", {}, "Settings"), pending ? h("p", { class: "dim" }, pending) : "")),
+    row("power", "Start at login", "Your drives and the icon in the bar come up by themselves.", check("Start at login", atLogin && accounts.every((a) => a.autostart), start)),
+    row("menu", "Right-click actions", "Free up space, keep, share, copy and delete from your file manager.",
+      check("Right-click actions", menuOn, async (on) => { const r = await act("Saving…", ["menu", on ? "on" : "off"], "Right-click actions updated"); if (r) menuState(r); })),
+    needsAddOn && row("menu", "Markers in Files", "Ubuntu and other GNOME systems need a small add-on to show which files are online. Your system asks for your password, then Files restarts.", iconBtn("down", "Install", setup, "primary", { disabled: !!pending })),
+    accounts.length > 0 && h("h3", { class: "past" }, "Space on this device"),
+    accounts.length > 0 && h("p", { class: "dim" }, `The most each drive may use here${free ? `. This device has ${size(free)} free` : ""}. Above the limit, files that are safely online and that you used least go back to online only.`),
+    accounts.map((a) => row(logo(a.provider), PROVIDERS[a.provider], `${a.email}${a.running ? `, using ${size(a.live.localUsed)}` : ""}`, limit(a))));
 }
 const BIN = { google: "the trash in Google Drive", onedrive: "the recycle bin in OneDrive" };
 function remove(a, at, name, dir) {
@@ -193,7 +213,7 @@ function remove(a, at, name, dir) {
 }
 function signOut(a) {
   modal(h("h2", {}, `Sign out of ${a.email}?`), h("p", {}, "The drive disappears from this device. Your online files are not changed."),
-    actions("Sign out", async () => { const r = await cdx("logout", a.name); toast(`Signed out of ${a.email}` + (r.left ? `. macOS kept files that may not be online in ${r.left}` : "")); }));
+    actions("Sign out", async () => { const r = await cdx("logout", a.name); toast(`Signed out of ${a.email}` + (r.left ? `. Files that may not be online yet were kept in ${r.left}` : "")); }));
 }
 
 // The two services, as large buttons.
@@ -283,9 +303,11 @@ function stateText(a) {
 function render() {
   // Rebuilding would close an open menu under the user's cursor.
   if (document.activeElement?.tagName === "SELECT" && !pending && $("main").contains(document.activeElement)) return;
-  $("accounts").replaceChildren(...accounts.map((a) => h("button", { class: "account", "aria-current": String(a.name === current), onclick: () => { current = a.name; go(""); } },
+  $("accounts").replaceChildren(...accounts.map((a) => h("button", { class: "account", "aria-current": String(!settings && a.name === current), onclick: () => { current = a.name; go(""); } },
     logo(a.provider), h("span", {}, PROVIDERS[a.provider], h("small", {}, a.email), h("small", {}, stateText(a)),
       a.running && meter(a.live.cloudUsed, a.live.cloudTotal, `Space used in ${PROVIDERS[a.provider]}`)))));
+  $("settings").setAttribute("aria-current", String(settings));
+  if (settings) return $("main").replaceChildren(appSettings());
   const a = account();
   if (!a) {
     $("main").replaceChildren(h("div", { class: "empty" }, h("h2", {}, "Your cloud files, in your file manager"),
@@ -305,13 +327,15 @@ function render() {
         : iconBtn("play", "Start", () => act("Starting…", ["up", a.name], "Drive started"), "primary", { disabled: !!pending })),
     copies.size ? h("p", { class: "dim" }, `Copying ${[...copies].join(", ")}. Keep this app open.`) : "",
     l?.error ? h("p", { class: "error" }, l.error) : "",
-    needsAddOn && tab !== "settings" ? h("div", { class: "notice" }, sign("menu"), h("span", {}, "Files can't show which of your files are online yet."), btn("Install the add-on", setup, "", { disabled: !!pending })) : "",
+    needsAddOn ? h("div", { class: "notice" }, sign("menu"), h("span", {}, "Files can't show which of your files are online yet."), btn("Install the add-on", setup, "", { disabled: !!pending })) : "",
     h("div", { class: "tabs", role: "tablist" }, Object.entries(views).map(([k, [t, , i]]) => iconBtn(i, t, () => { tab = k; entries = null; render(); list(); }, "", { role: "tab", "aria-selected": String(tab === k) }))),
     views[tab][1](a));
 }
 
 $("add").prepend(sign("plus"));
 $("add").onclick = login;
+$("settings").prepend(sign("settings"));
+$("settings").onclick = () => { settings = true; render(); };
 cdx("menu", "status").then(menuState, () => {});
 window.__TAURI__.core.invoke("at_login", { on: null }).then((v) => { atLogin = v; render(); }, () => {});
 refresh();
