@@ -1,6 +1,8 @@
 // Registers cdx drives with macOS. macOS only accepts this from a program
 // inside the app that holds the extension, so cdx runs this one.
+import AppKit
 import FileProvider
+import UserNotifications
 
 func stop(_ m: String) -> Never { FileHandle.standardError.write(Data((m + "\n").utf8)); exit(1) }
 
@@ -16,6 +18,45 @@ func check(_ what: String, _ e: Error?) { if let e { stop("\(what): \(e.localize
 
 let args = Array(CommandLine.arguments.dropFirst())
 guard args.count >= 2 else { stop("usage: cdx-files add|signal|pause|remove|evict|download <account> ...") }
+
+/// Messages and questions of the right-click menu. Shown from here they carry
+/// the app's name and icon; from a script they would be Script Editor's.
+func front() { NSApplication.shared.setActivationPolicy(.accessory); NSApp.activate(ignoringOtherApps: true) }
+switch args[0] {
+case "notify":
+    let c = UNUserNotificationCenter.current()
+    let (allowed, _): (Bool, Error?) = wait { d in c.requestAuthorization(options: [.alert]) { d(($0, $1)) } }
+    guard allowed else { exit(0) } // the user turned them off
+    let m = UNMutableNotificationContent()
+    m.title = "Cloud-Drive-X"
+    m.body = args[1]
+    // One at a time: a new message replaces the last.
+    check("notify", wait { d in c.add(UNNotificationRequest(identifier: "cdx", content: m, trigger: nil)) { d($0) } })
+    exit(0)
+case "ask":
+    guard args.count == 4 else { stop("ask needs a title, a text and a button") }
+    front()
+    let a = NSAlert()
+    a.alertStyle = .warning
+    a.messageText = args[1]
+    a.informativeText = args[2]
+    a.addButton(withTitle: "Cancel")
+    a.addButton(withTitle: args[3]).hasDestructiveAction = true
+    if a.runModal() == .alertSecondButtonReturn { print("yes") }
+    exit(0)
+case "folder":
+    front()
+    let p = NSOpenPanel()
+    p.message = args[1]
+    p.prompt = "Choose"
+    p.canChooseFiles = false
+    p.canChooseDirectories = true
+    p.canCreateDirectories = true
+    if p.runModal() == .OK, let u = p.url { print(u.path) }
+    exit(0)
+default: break
+}
+
 let id = NSFileProviderDomainIdentifier(args[1])
 let (domains, listError): ([NSFileProviderDomain], Error?) = wait { d in NSFileProviderManager.getDomainsWithCompletionHandler { d(($0, $1)) } }
 check("list", listError)

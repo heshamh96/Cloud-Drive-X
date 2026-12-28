@@ -17,7 +17,8 @@ import -window root $O/panel1.png
 click 1 .8; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok second click closes" || no "still open"
 click 3; [ -n "$(vis 'Cloud-Drive-X activity')" ] && echo "ok right click opens" || no "right click"
 click 1 .8; click
-echo "focus: $(xdotool getwindowfocus getwindowname)"; xdotool key Escape; sleep .8; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok Escape closes" || no "Escape"
+# Openbox leaves the keyboard elsewhere; GNOME gives it to the panel by itself.
+xdotool windowfocus --sync "$(vis 'Cloud-Drive-X activity' | tail -1)"; xdotool key Escape; sleep .8; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok Escape closes" || no "Escape"
 X=914; Y=54
 click
 xdotool mousemove 150 330 click 1; sleep 1; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok a click elsewhere closes" || no "stays open after a click elsewhere"
