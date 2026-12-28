@@ -60,6 +60,17 @@ fn show(app: &AppHandle) {
     }
 }
 
+/// The buttons of the panel under the icon that are not a cdx command.
+#[tauri::command]
+fn panel(app: AppHandle, action: String) {
+    tray::hide(&app);
+    match action.as_str() {
+        "open" => show(&app),
+        "quit" => app.exit(0),
+        _ => {}
+    }
+}
+
 /// The file that opens the app at login, with only its icon showing.
 fn login_file() -> Result<(PathBuf, String), String> {
     let home = PathBuf::from(std::env::var_os("HOME").ok_or("no home folder")?);
@@ -105,7 +116,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![cdx, at_login])
+        .invoke_handler(tauri::generate_handler![cdx, at_login, panel])
         .setup(move |app| {
             let icon = tray::start(app.handle());
             ICON.store(icon, Ordering::Relaxed);
@@ -118,6 +129,12 @@ fn main() {
             Ok(())
         })
         .on_window_event(|w, e| {
+            if w.label() == "panel" {
+                if let WindowEvent::Focused(false) = e {
+                    tray::hide(w.app_handle());
+                }
+                return;
+            }
             // Closing the window leaves the icon, which has Quit.
             if let (WindowEvent::CloseRequested { api, .. }, true) = (e, ICON.load(Ordering::Relaxed)) {
                 api.prevent_close();

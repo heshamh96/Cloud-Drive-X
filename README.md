@@ -12,7 +12,7 @@ On macOS 13 or later, drives appear in Finder under *Locations*, as `CDX - you@g
 
 ## The icon in the bar
 
-An icon in the menu bar (macOS) or top bar (Linux) shows how many files are uploading or downloading; its menu lists them with their progress, and what finished last. Closing the window leaves the icon; choose *Quit* in its menu to end it. The drives keep running either way. *Settings* can show the icon at login. GNOME needs the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/), which Ubuntu includes.
+An icon in the menu bar (macOS) or top bar (Linux) shows how many files are uploading or downloading. Click it to see each file, its progress and which cloud it goes to or comes from, and what finished last. Closing the window leaves the icon; quit from there to end the app. The drives keep running either way. *Settings* can show the icon at login. GNOME needs the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/), which Ubuntu includes.
 
 ## Build
 

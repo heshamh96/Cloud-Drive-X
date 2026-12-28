@@ -3,21 +3,21 @@ use serde_json::Value;
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::image::Image;
-use tauri::menu::{MenuBuilder, MenuItem, MenuItemBuilder};
+use tauri::menu::{IconMenuItem, IconMenuItemBuilder, MenuBuilder};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
-use tauri::{AppHandle, Wry};
+use tauri::{AppHandle, Emitter, Manager, Wry};
 
 const FILES: usize = 8;
 const RECENT: usize = 5;
 
-/// One entry: its id, or "" for a line between groups, and its text.
-type Line = (String, String);
+/// One entry: its id, or "" for a line between groups, its text, and whose logo it has.
+type Line = (String, String, String);
 
 pub struct Tray {
     icon: TrayIcon,
-    state: Mutex<(Vec<Line>, Vec<MenuItem<Wry>>, &'static str)>,
+    state: Mutex<(Vec<Line>, Vec<IconMenuItem<Wry>>, &'static str)>,
 }
 
 /// The process that reports activity, ended with the app.
@@ -41,8 +41,16 @@ fn picture(name: &str) -> Image<'static> {
     if cfg!(target_os = "macos") || desktop.contains("GNOME") || desktop.contains("Unity") {
         return i;
     }
-    let rgba = i.rgba().chunks(4).flat_map(|p| [0x1f, 0xa3, 0x7f, p[3]]).collect();
+    let rgba = i.rgba().chunks(4).flat_map(|p| [0x3b, 0x82, 0xf6, p[3]]).collect();
     Image::new_owned(rgba, i.width(), i.height())
+}
+
+fn logo(provider: &str) -> Option<Image<'static>> {
+    match provider {
+        "google" => Some(tauri::include_image!("icons/tray/google.png")),
+        "onedrive" => Some(tauri::include_image!("icons/tray/onedrive.png")),
+        _ => None,
+    }
 }
 
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -63,11 +71,11 @@ fn short(path: &str) -> String {
 /// The menu for a report of `cdx activity`: entries, icon and number beside it.
 fn describe(report: &Value) -> (Vec<Line>, &'static str, usize) {
     let accounts: &[Value] = report.as_array().map_or(&[], |a| a);
-    let list = |key: &str| -> Vec<&Value> {
-        accounts.iter().filter_map(|a| a[key].as_array()).flatten().collect()
+    let list = |key: &str| -> Vec<(&Value, &str)> {
+        accounts.iter().flat_map(|a| a[key].as_array().into_iter().flatten().map(|t| (t, text(a, "provider")))).collect()
     };
     let moving = list("transfers");
-    let count = |d: &str| moving.iter().filter(|t| text(t, "direction") == d).count();
+    let count = |d: &str| moving.iter().filter(|(t, _)| text(t, "direction") == d).count();
     let (up, down) = (count("up"), count("down"));
     let waiting: u64 = accounts.iter().filter_map(|a| a["waiting"].as_u64()).sum();
     let problem = accounts.iter().map(|a| text(a, "error")).find(|e| !e.is_empty());
@@ -82,44 +90,44 @@ fn describe(report: &Value) -> (Vec<Line>, &'static str, usize) {
         (0, d) => format!("Downloading {d}"),
         (u, d) => format!("Uploading {u}, downloading {d}"),
     };
-    let mut lines: Vec<Line> = vec![("open".into(), summary)];
-    let line = || (String::new(), String::new());
+    let mut lines: Vec<Line> = vec![("open".into(), summary, String::new())];
+    let line = || (String::new(), String::new(), String::new());
     if let Some(e) = problem {
-        lines.push(("open".into(), e.lines().next().unwrap_or("").chars().take(70).collect()));
+        lines.push(("open".into(), e.lines().next().unwrap_or("").chars().take(70).collect(), String::new()));
     }
     if !moving.is_empty() {
         lines.push(line());
-        for t in moving.iter().take(FILES) {
-            let arrow = if text(t, "direction") == "up" { "↑" } else { "↓" };
+        for (t, provider) in moving.iter().take(FILES) {
+            let what = if text(t, "direction") == "up" { "Uploading" } else { "Downloading" };
             let (done, size) = (t["done"].as_f64().unwrap_or(0.0), t["size"].as_f64().unwrap_or(0.0));
-            let part = if size > 0.0 { format!("   {:.0}%", (100.0 * done / size).min(100.0)) } else { String::new() };
-            lines.push(("open".into(), format!("{arrow}  {}{part}", short(text(t, "path")))));
+            let part = if size > 0.0 { format!("  {:.0}%", (100.0 * done / size).min(100.0)) } else { String::new() };
+            lines.push(("open".into(), format!("{what}  {}{part}", short(text(t, "path"))), provider.to_string()));
         }
         let more = (moving.len().saturating_sub(FILES)) as u64 + waiting;
         if more > 0 {
-            lines.push(("open".into(), format!("and {more} more")));
+            lines.push(("open".into(), format!("and {more} more"), String::new()));
         }
     }
     let mut recent = list("recent");
-    recent.sort_by(|a, b| text(b, "ended").cmp(text(a, "ended")));
+    recent.sort_by(|a, b| text(b.0, "ended").cmp(text(a.0, "ended")));
     if !recent.is_empty() {
         lines.push(line());
-        for t in recent.iter().take(RECENT) {
+        for (t, provider) in recent.iter().take(RECENT) {
             let what = match (text(t, "error").is_empty(), text(t, "direction")) {
-                (true, "up") => "✓  Uploaded",
-                (true, _) => "✓  Downloaded",
-                (false, "up") => "!  Could not upload",
-                (false, _) => "!  Could not download",
+                (true, "up") => "✓ Uploaded ",
+                (true, _) => "✓ Downloaded ",
+                (false, "up") => "! Could not upload ",
+                (false, _) => "! Could not download ",
             };
-            lines.push(("open".into(), format!("{what} {}", short(text(t, "path")))));
+            lines.push(("open".into(), format!("{what} {}", short(text(t, "path"))), provider.to_string()));
         }
     }
     lines.push(line());
     for a in accounts.iter().filter(|a| a["running"] == true) {
-        lines.push((format!("drive:{}", text(a, "name")), format!("Open {} folder", text(a, "name"))));
+        lines.push((format!("drive:{}", text(a, "name")), format!("Open {} folder", text(a, "name")), text(a, "provider").into()));
     }
-    lines.push(("open".into(), "Open Cloud-Drive-X".into()));
-    lines.push(("quit".into(), "Quit".into()));
+    lines.push(("open".into(), "Open Cloud-Drive-X".into(), String::new()));
+    lines.push(("quit".into(), "Quit".into(), String::new()));
     let icon = if up + down > 0 {
         "busy"
     } else if problem.is_some() {
@@ -141,6 +149,11 @@ impl Tray {
             }
             b = b.temp_dir_path(dir.join("cloud-drive-x-icon"));
         }
+        #[cfg(target_os = "macos")]
+        {
+            b = b.show_menu_on_left_click(false).on_tray_icon_event(|t, e| panel::clicked(t.app_handle(), e));
+            panel::make(app)?;
+        }
         let icon = b
             .on_menu_event(|app, e| match e.id().as_ref() {
                 "quit" => app.exit(0),
@@ -159,7 +172,7 @@ impl Tray {
     fn show(&self, app: &AppHandle, report: &Value) -> tauri::Result<()> {
         let (lines, icon, count) = describe(report);
         let mut state = self.state.lock().unwrap();
-        let same = state.0.len() == lines.len() && state.0.iter().zip(&lines).all(|(a, b)| a.0 == b.0);
+        let same = state.0.len() == lines.len() && state.0.iter().zip(&lines).all(|(a, b)| a.0 == b.0 && a.2 == b.2);
         if same {
             // Change the words only, so that an open menu stays open.
             let words = lines.iter().zip(&state.0).filter(|(l, _)| !l.0.is_empty());
@@ -171,12 +184,16 @@ impl Tray {
         } else {
             let mut menu = MenuBuilder::new(app);
             state.1.clear();
-            for (id, words) in &lines {
+            for (id, words, provider) in &lines {
                 if id.is_empty() {
                     menu = menu.separator();
                     continue;
                 }
-                let item = MenuItemBuilder::with_id(id, words).build(app)?;
+                let mut item = IconMenuItemBuilder::with_id(id, words);
+                if let Some(i) = logo(provider) {
+                    item = item.icon(i);
+                }
+                let item = item.build(app)?;
                 menu = menu.item(&item);
                 state.1.push(item);
             }
@@ -188,6 +205,62 @@ impl Tray {
             self.icon.set_icon_with_as_template(Some(picture(icon)), true)?;
         }
         self.icon.set_title(Some(if count > 0 { count.to_string() } else { String::new() }))
+    }
+}
+
+/// Closes the panel under the icon, on systems that have one.
+pub fn hide(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("panel").filter(|w| w.is_visible().unwrap_or(false)) {
+        let _ = w.hide();
+        *HIDDEN.lock().unwrap() = Some(Instant::now());
+    }
+}
+static HIDDEN: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// The panel under the icon. Linux top bars only allow a plain menu.
+#[cfg(target_os = "macos")]
+mod panel {
+    use super::*;
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+    use tauri::window::{Effect, EffectState, EffectsBuilder};
+    use tauri::{PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
+
+    pub fn make(app: &AppHandle) -> tauri::Result<()> {
+        WebviewWindowBuilder::new(app, "panel", WebviewUrl::App("panel.html".into()))
+            .title("Cloud-Drive-X activity")
+            .inner_size(360.0, 460.0)
+            .resizable(false)
+            .decorations(false)
+            .transparent(true)
+            .effects(EffectsBuilder::new().effect(Effect::Popover).state(EffectState::Active).radius(14.0).build())
+            .always_on_top(true)
+            .visible_on_all_workspaces(true)
+            .accept_first_mouse(true)
+            .visible(false)
+            .build()?;
+        Ok(())
+    }
+
+    pub fn clicked(app: &AppHandle, e: TrayIconEvent) {
+        let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = e else { return };
+        let Some(w) = app.get_webview_window("panel") else { return };
+        // A click on the icon while the panel is open takes its focus first, which closes it.
+        let just_closed = HIDDEN.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(350));
+        if just_closed || w.is_visible().unwrap_or(false) {
+            return hide(app);
+        }
+        let (at, icon) = (rect.position.to_physical::<f64>(1.0), rect.size.to_physical::<f64>(1.0));
+        let screen = app.monitor_from_point(at.x + 1.0, at.y + 1.0).ok().flatten();
+        let scale = screen.as_ref().map_or(1.0, |m| m.scale_factor());
+        let (width, gap) = (360.0 * scale, 6.0 * scale);
+        let mut x = at.x + (icon.width - width) / 2.0;
+        if let Some(m) = screen {
+            let (left, right) = (m.position().x as f64, m.position().x as f64 + m.size().width as f64);
+            x = x.min(right - width - gap).max(left + gap);
+        }
+        let _ = w.set_position(PhysicalPosition::new(x, at.y + icon.height + gap));
+        let _ = w.show();
+        let _ = w.set_focus();
     }
 }
 
@@ -211,6 +284,7 @@ pub fn start(app: &AppHandle) -> bool {
                     let handle = app.clone();
                     let _ = app.run_on_main_thread(move || {
                         let _ = tray.show(&handle, &report);
+                        let _ = handle.emit_to("panel", "activity", &report);
                     });
                 }
             }
@@ -231,15 +305,16 @@ mod tests {
     #[test]
     fn menu_says_what_is_moving() {
         let (lines, icon, count) = describe(&json!([
-            {"name": "work", "running": true, "waiting": 2, "error": "",
+            {"name": "work", "provider": "onedrive", "running": true, "waiting": 2, "error": "",
              "transfers": [{"path": "a/report.pdf", "direction": "up", "size": 200, "done": 90}, {"path": "b.mov", "direction": "down", "size": -1, "done": 5}],
              "recent": [{"path": "old.txt", "direction": "up", "ended": "2026-01-01T10:00:00Z"}, {"path": "new.txt", "direction": "down", "ended": "2026-01-01T11:00:00Z", "error": "full"}]},
             {"name": "home", "running": false, "waiting": 0, "error": "", "transfers": [], "recent": []}
         ]));
         let words: Vec<&str> = lines.iter().map(|l| l.1.as_str()).collect();
         assert_eq!((icon, count), ("busy", 2));
-        assert_eq!(words, ["Uploading 1, downloading 1", "", "↑  report.pdf   45%", "↓  b.mov", "and 2 more", "",
-            "!  Could not download new.txt", "✓  Uploaded old.txt", "", "Open work folder", "Open Cloud-Drive-X", "Quit"]);
+        assert_eq!((lines[2].2.as_str(), lines[0].2.as_str()), ("onedrive", ""));
+        assert_eq!(words, ["Uploading 1, downloading 1", "", "Uploading  report.pdf  45%", "Downloading  b.mov", "and 2 more", "",
+            "! Could not download  new.txt", "✓ Uploaded  old.txt", "", "Open work folder", "Open Cloud-Drive-X", "Quit"]);
     }
 
     #[test]

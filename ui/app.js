@@ -1,32 +1,20 @@
-const cdx = (...args) => window.__TAURI__.core.invoke("cdx", { args });
+import { cdx, h, PROVIDERS, size, transfer } from "./common.js";
+import { logo, mark, picture, sign } from "./icons.js";
+
 const pickFolder = () => window.__TAURI__.dialog.open({ directory: true, title: "Choose an empty folder" });
 const $ = (id) => document.getElementById(id);
 
-// Builds elements without innerHTML, so a file name can never become markup.
-function h(tag, props = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k.startsWith("on")) e[k] = v;
-    else if (v === true) e.setAttribute(k, "");
-    else if (v !== false && v != null) e.setAttribute(k, v);
-  }
-  e.append(...kids.flat().filter((k) => k != null && k !== false));
-  return e;
-}
 const btn = (text, onclick, cls, extra = {}) => h("button", { class: cls, onclick, type: "button", ...extra }, text);
+const iconBtn = (icon, text, onclick, cls, extra = {}) => h("button", { class: cls, onclick, type: "button", ...extra }, sign(icon), text);
+// A button of only a picture: its words show on hover and are read aloud.
+const small = (icon, text, onclick, label) => h("button", { class: "small", type: "button", onclick, title: text, "aria-label": label }, sign(icon));
+const space = () => h("span", { class: "space" }); // keeps the buttons of all rows in line
+const meter = (used, total, label) => total > 0 && h("meter", { min: 0, max: total, value: used, high: total * 0.9, "aria-label": label });
 
 let atLogin = false, activity = [], menuOn = false, menuHint = "", accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", pending = "", toastTimer;
 const account = () => accounts.find((a) => a.name === current);
-const PROVIDERS = { google: "Google Drive", onedrive: "OneDrive", local: "Test drive" };
 const STATUS = { online: "Online only", partial: "Partly on device", local: "On this device", uploading: "Uploading", folder: "" };
 
-function size(n) {
-  if (n == null || n < 0) return "–";
-  const u = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  while (n >= 1024 && i < 4) { n /= 1024; i++; }
-  return `${n >= 10 || i === 0 ? Math.round(n) : n.toFixed(1)} ${u[i]}`;
-}
 function toast(msg) {
   $("toast").textContent = msg;
   $("toast").hidden = false;
@@ -75,7 +63,7 @@ function go(path) { dir = path; entries = null; render(); list(); }
 function filesView(a) {
   if (!a.running) return h("p", { class: "dim" }, "Start this drive to see its files.");
   const parts = dir ? dir.split("/") : [];
-  const crumbs = h("div", { class: "crumbs" }, btn(PROVIDERS[a.provider], () => go("")),
+  const crumbs = h("div", { class: "crumbs" }, h("button", { type: "button", onclick: () => go("") }, logo(a.provider), PROVIDERS[a.provider]),
     parts.map((p, i) => btn(`/ ${p}`, () => go(parts.slice(0, i + 1).join("/")))));
   if (listError) return h("div", {}, crumbs, h("p", { class: "error" }, listError));
   if (!entries) return h("div", {}, crumbs, h("p", { class: "dim" }, "Loading files…"));
@@ -83,17 +71,17 @@ function filesView(a) {
   const rows = entries.map((e) => {
     const at = `${a.name}:${e.path}`, name = e.path.split("/").pop(), own = a.kept.includes(e.path);
     return h("tr", {},
-      h("td", {}, e.dir ? h("button", { class: "name", onclick: () => go(e.path) }, name) : name),
-      h("td", {}, e.kept ? "Always on this device" : STATUS[e.status]),
+      h("td", {}, h("div", { class: "file" }, picture(name, e.dir), e.dir ? h("button", { class: "name", onclick: () => go(e.path) }, name) : h("span", {}, name))),
+      h("td", {}, h("div", { class: "where" }, mark(e.status), h("span", {}, STATUS[e.status]), e.kept && h("span", { class: "kept", title: "Always kept on this device" }, sign("pin")))),
       h("td", { class: "num" }, e.dir ? "" : size(e.size)),
       h("td", { class: "num date" }, new Date(e.modTime).toLocaleDateString()),
       h("td", { class: "act" },
-        own ? btn("Stop keeping", () => act("Updating…", ["unkeep", at], `${name} can be freed again`), "", { "aria-label": `Stop keeping ${name}` })
-          : !e.kept && btn("Keep", () => act("Updating…", ["keep", at], `${name} will stay on this device`), "", { "aria-label": `Always keep ${name} on this device` }), " ",
-        (e.dir || e.status === "local" || e.status === "partial") &&
-          btn("Free up space", () => act("Freeing up space…", ["free", at], freed), "", { "aria-label": `Free up space from ${name}` }), " ",
-        btn("Copy to…", () => copyTo(at, name, e.dir), "", { "aria-label": `Copy ${name} to another place` }), " ",
-        !e.dir && btn("Share", () => share(at, name), "", { "aria-label": `Share ${name}` })));
+        own ? small("unpin", "Stop keeping on this device", () => act("Updating…", ["unkeep", at], `${name} can be freed again`), `Stop keeping ${name}`)
+          : e.kept ? space() : small("pin", "Always keep on this device", () => act("Updating…", ["keep", at], `${name} will stay on this device`), `Always keep ${name} on this device`),
+        e.dir || e.status === "local" || e.status === "partial"
+          ? small("free", "Free up space", () => act("Freeing up space…", ["free", at], freed), `Free up space from ${name}`) : space(),
+        small("copy", "Copy to…", () => copyTo(at, name, e.dir), `Copy ${name} to another place`),
+        e.dir ? space() : small("link", "Create a sharing link", () => share(at, name), `Share ${name}`)));
   });
   return h("div", {}, crumbs, h("table", {},
     h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Where"), h("th", {}, "Size"), h("th", { class: "date" }, "Changed"), h("th", {}, ""))),
@@ -139,10 +127,10 @@ function share(at, name) {
 function syncedView(a) {
   return h("div", {},
     h("p", { class: "dim" }, "A synced folder is an ordinary folder that always works offline. Changes go both ways."),
-    a.mirrors.map((m) => h("div", { class: "row" },
+    a.mirrors.map((m) => h("div", { class: "row" }, sign("sync"),
       h("div", {}, h("h3", {}, m.local), h("p", { class: "dim" }, `Synced with ${m.remote || "the whole drive"}${m.ready ? "" : ", first sync not finished"}`)),
       btn("Stop syncing", () => act("Stopping sync…", ["mirror", "rm", m.local], "Stopped. The files stay in both places.")))),
-    h("div", { class: "bar row" }, btn("Add synced folder", () => addMirror(a), "primary")));
+    h("div", { class: "bar row" }, iconBtn("plus", "Add synced folder", () => addMirror(a), "primary")));
 }
 function addMirror(a) {
   const remote = h("input", { name: "remote", value: dir, placeholder: "Documents/Work" });
@@ -157,14 +145,11 @@ function addMirror(a) {
 }
 
 function activityView(a) {
-  const v = activity.find((x) => x.name === a.name), name = (t) => t.path.split("/").pop();
+  const v = activity.find((x) => x.name === a.name);
   if (!v?.running) return h("p", { class: "dim" }, "Start this drive to see what it is doing.");
-  const row = (t, state, extra) => h("div", { class: "row" }, h("div", {}, h("h3", {}, name(t)), h("p", { class: t.error ? "error" : "dim" }, state)), extra);
-  const live = v.transfers.map((t) => row(t, `${t.direction === "up" ? "Uploading" : "Downloading"}, ${size(t.done)}${t.size > 0 ? ` of ${size(t.size)}` : ""}`,
-    t.size > 0 && h("progress", { max: t.size, value: t.done, "aria-label": name(t) })));
-  const past = v.recent.map((t) => row(t, t.error || `${t.direction === "up" ? "Uploaded" : "Downloaded"} at ${new Date(t.ended).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`));
-  return h("div", {}, live.length ? live : h("p", { class: "dim" }, "Nothing is on its way."), v.waiting ? h("p", { class: "dim" }, `${v.waiting} more waiting`) : "",
-    past.length ? h("h3", { class: "past" }, "Recently") : "", past);
+  const rows = (list) => list.map((t) => transfer(t, a));
+  return h("div", {}, v.transfers.length ? rows(v.transfers) : h("p", { class: "dim" }, "Nothing is on its way."), v.waiting ? h("p", { class: "dim" }, `${v.waiting} more waiting`) : "",
+    v.recent.length ? h("h3", { class: "past" }, "Recently") : "", rows(v.recent));
 }
 
 function settingsView(a) {
@@ -182,14 +167,14 @@ function settingsView(a) {
     render();
   } });
   icon.checked = atLogin;
-  const row = (t, d, c) => h("div", { class: "row" }, h("div", {}, h("h3", {}, t), h("p", { class: "dim" }, d)), c);
+  const row = (i, t, d, c) => h("div", { class: "row" }, sign(i), h("div", {}, h("h3", {}, t), h("p", { class: "dim" }, d)), c);
   return h("div", {},
-    row("Space on this device", "Above this, the least recently used files go back to online only. Kept files always stay.", sel),
-    row("Start at login", "The drive appears without opening this app.", auto),
-    row("Show the icon at login", "Opens this app at login with only its icon in the menu bar or top bar. Applies to all accounts.", icon),
-    row("Right-click actions", "Free up space, keep, share and copy from your file manager. Applies to all accounts." + (menuHint ? " " + menuHint : ""), menu),
-    row("Folder", a.mountpoint, btn("Open", () => act("Opening…", ["open", a.name], "Opened"), "", { disabled: !a.running })),
-    row("Sign out", "Removes the drive from this device. Your online files are not changed.", btn("Sign out", () => signOut(a), "bad")));
+    row("disk", "Space on this device", "Above this, the least recently used files go back to online only. Kept files always stay.", sel),
+    row("power", "Start at login", "The drive appears without opening this app.", auto),
+    row("bar", "Show the icon at login", "Opens this app at login with only its icon in the menu bar or top bar. Applies to all accounts.", icon),
+    row("menu", "Right-click actions", "Free up space, keep, share and copy from your file manager. Applies to all accounts." + (menuHint ? " " + menuHint : ""), menu),
+    row("folder", "Folder", a.mountpoint, btn("Open", () => act("Opening…", ["open", a.name], "Opened"), "", { disabled: !a.running })),
+    row("leave", "Sign out", "Removes the drive from this device. Your online files are not changed.", btn("Sign out", () => signOut(a), "bad")));
 }
 function signOut(a) {
   modal(h("h2", {}, `Sign out of ${a.email}?`), h("p", {}, "The drive disappears from this device. Your online files are not changed."),
@@ -249,30 +234,32 @@ function render() {
   // Rebuilding would close an open menu under the user's cursor.
   if (document.activeElement?.tagName === "SELECT" && !pending && $("main").contains(document.activeElement)) return;
   $("accounts").replaceChildren(...accounts.map((a) => h("button", { class: "account", "aria-current": String(a.name === current), onclick: () => { current = a.name; go(""); } },
-    PROVIDERS[a.provider], h("small", {}, a.email), h("small", {}, stateText(a)))));
+    logo(a.provider), h("span", {}, PROVIDERS[a.provider], h("small", {}, a.email), h("small", {}, stateText(a)),
+      a.running && meter(a.live.cloudUsed, a.live.cloudTotal, `Space used in ${PROVIDERS[a.provider]}`)))));
   const a = account();
   if (!a) {
-    $("main").replaceChildren(h("div", { class: "empty" }, h("h2", {}, "Your cloud files, in your file manager"),
+    $("main").replaceChildren(h("div", { class: "empty" }, h("div", { class: "logos" }, logo("google", "big"), logo("onedrive", "big")), h("h2", {}, "Your cloud files, in your file manager"),
       h("p", {}, "Sign in to Google Drive or OneDrive. All your files appear as a normal folder and download when you open them."),
-      h("div", {}, btn("Add account", login, "primary"))));
+      h("div", {}, iconBtn("plus", "Add account", login, "primary"))));
     return;
   }
-  const views = { files: ["Files", filesView], activity: ["Activity", activityView], synced: ["Synced folders", syncedView], settings: ["Settings", settingsView] };
+  const views = { files: ["Files", filesView, "folder"], activity: ["Activity", activityView, "activity"], synced: ["Synced folders", syncedView, "sync"], settings: ["Settings", settingsView, "settings"] };
   const l = a.live;
   $("main").replaceChildren(
-    h("div", { class: "bar" },
+    h("div", { class: "bar" }, logo(a.provider, "big"),
       h("div", { class: "grow" }, h("h2", {}, a.mountpoint.split("/").pop()),
         h("p", { class: "dim" }, pending || (a.running ? `${stateText(a)}. ${size(l.localUsed)} on this device${l.cloudTotal > 0 ? `, ${size(l.cloudUsed)} of ${size(l.cloudTotal)} used online` : ""}.` : "Stopped"))),
-      a.running && btn("Open folder", () => act("Opening…", ["open", a.name], "Opened"), "primary"),
-      a.running && btn("Check now", () => act("Checking…", ["sync", a.name], "Checking for changes")),
-      a.running ? btn("Stop", () => act("Finishing uploads and stopping…", ["down", a.name], "Drive stopped"), "", { disabled: !!pending })
-        : btn("Start", () => act("Starting…", ["up", a.name], "Drive started"), "primary", { disabled: !!pending })),
+      a.running && iconBtn("folder", "Open folder", () => act("Opening…", ["open", a.name], "Opened"), "primary"),
+      a.running && iconBtn("sync", "Check now", () => act("Checking…", ["sync", a.name], "Checking for changes")),
+      a.running ? iconBtn("stop", "Stop", () => act("Finishing uploads and stopping…", ["down", a.name], "Drive stopped"), "", { disabled: !!pending })
+        : iconBtn("play", "Start", () => act("Starting…", ["up", a.name], "Drive started"), "primary", { disabled: !!pending })),
     copies.size ? h("p", { class: "dim" }, `Copying ${[...copies].join(", ")}. Keep this app open.`) : "",
     l?.error ? h("p", { class: "error" }, l.error) : "",
-    h("div", { class: "tabs", role: "tablist" }, Object.entries(views).map(([k, [t]]) => btn(t, () => { tab = k; entries = null; render(); list(); }, "", { role: "tab", "aria-selected": String(tab === k) }))),
+    h("div", { class: "tabs", role: "tablist" }, Object.entries(views).map(([k, [t, , i]]) => iconBtn(i, t, () => { tab = k; entries = null; render(); list(); }, "", { role: "tab", "aria-selected": String(tab === k) }))),
     views[tab][1](a));
 }
 
+$("add").prepend(sign("plus"));
 $("add").onclick = login;
 cdx("menu", "status").then((r) => { menuOn = r.menu; render(); }, () => {});
 window.__TAURI__.core.invoke("at_login", { on: null }).then((v) => { atLogin = v; render(); }, () => {});

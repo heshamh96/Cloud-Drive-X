@@ -6,6 +6,7 @@
   "build": { "frontendDist": "../ui" },
   "app": {
     "withGlobalTauri": true,
+    "macOSPrivateApi": true,
     "windows": [{ "title": "Cloud-Drive-X", "visible": false, "width": 980, "height": 660, "minWidth": 640, "minHeight": 440 }],
     "security": { "csp": "default-src 'self'; style-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost" }
   },

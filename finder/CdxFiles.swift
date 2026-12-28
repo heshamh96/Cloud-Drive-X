@@ -270,7 +270,11 @@ final class Collector: NSObject, NSFileProviderEnumerationObserver {
     func pendingItemsDidChange(completionHandler done: @escaping () -> Void) {
         guard let m = manager else { done(); return }
         Collector(m.enumeratorForPendingItems()) { items in
-            if let items { _ = try? self.drive.call("POST", "/fp/pending", ["count": String(items.count)]) }
+            // macOS also lists what it is fetching, such as a folder being opened.
+            if let items {
+                let ours = items.filter { !($0.isDownloading == true || $0.contentType == .folder && $0.isUploaded == true) }
+                _ = try? self.drive.call("POST", "/fp/pending", ["count": String(ours.count)])
+            }
             done()
         }.start()
     }
