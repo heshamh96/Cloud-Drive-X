@@ -1,0 +1,28 @@
+app-id: net.meta_thinking.CloudDriveX
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.gnome.Sdk
+command: cloud-drive-x
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  - --share=network
+  # The drives and synced folders live in the user's home.
+  - --filesystem=home
+  # Mounting a drive and starting it at login both happen on the host.
+  - --talk-name=org.freedesktop.Flatpak
+modules:
+  - name: cloud-drive-x
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 -t /app/bin cloud-drive-x cdx fusermount3
+      - install -Dm644 -t /app/share/applications net.meta_thinking.CloudDriveX.desktop
+      - install -Dm644 -t /app/share/metainfo net.meta_thinking.CloudDriveX.metainfo.xml
+      - install -Dm644 icon.svg /app/share/icons/hicolor/scalable/apps/net.meta_thinking.CloudDriveX.svg
+    sources:
+      - {type: dir, path: bin}
+      - {type: file, path: net.meta_thinking.CloudDriveX.desktop}
+      - {type: file, path: net.meta_thinking.CloudDriveX.metainfo.xml}
+      - {type: file, path: ../../src-tauri/icons/icon.svg}

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>net.meta_thinking.CloudDriveX</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>Cloud-Drive-X</name>
+  <summary>Google Drive and OneDrive in your file manager</summary>
+  <description><p>All your online files appear as a normal folder and download when you open them. Free up space while files stay online, keep chosen folders on this device, and copy between drives.</p></description>
+  <developer id="net.meta-thinking"><name>Meta Thinking</name></developer>
+  <launchable type="desktop-id">net.meta_thinking.CloudDriveX.desktop</launchable>
+  <url type="homepage">https://cdx.meta-thinking.net</url>
+  <url type="vcs-browser">https://github.com/heshamh96/Cloud-Drive-X</url>
+  <content_rating type="oars-1.1"/>
+</component>

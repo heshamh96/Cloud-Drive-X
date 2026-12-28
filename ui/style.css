@@ -1,0 +1,60 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fbfbfa, #1d1f21); --side: light-dark(#f0f0ee, #17191a);
+  --text: light-dark(#1c1e1f, #ececea); --dim: light-dark(#5f6568, #a1a7aa);
+  --line: light-dark(#dededb, #34383a); --hover: light-dark(#e6e6e3, #2a2d2f);
+  --accent: light-dark(#0b6b57, #63cbb0); --on-accent: light-dark(#fff, #06251e);
+  --bad: light-dark(#a82a1e, #ff9d90);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100vh; display: grid; grid-template-columns: 220px 1fr; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
+h1 { font-size: 15px; margin: 4px 10px 16px; }
+h2 { font-size: 20px; margin: 0; overflow-wrap: anywhere; }
+h3 { font-size: 14px; margin: 0 0 2px; }
+p { margin: 0; }
+nav { background: var(--side); border-right: 1px solid var(--line); padding: 16px 10px; display: flex; flex-direction: column; gap: 4px; overflow: auto; }
+#accounts { display: grid; gap: 2px; }
+main { padding: 22px 26px; overflow: auto; min-width: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { border: 1px solid var(--line); background: transparent; border-radius: 6px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+button:hover { background: var(--hover); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.quiet { border-color: transparent; color: var(--accent); text-align: left; }
+button.bad { color: var(--bad); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.account { border-color: transparent; text-align: left; width: 100%; white-space: normal; }
+.account[aria-current=true] { background: var(--hover); font-weight: 600; }
+.account small { display: block; font-weight: 400; overflow-wrap: anywhere; }
+small, .dim { color: var(--dim); font-size: 12.5px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bar .grow { flex: 1; min-width: 160px; }
+.tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin: 20px 0 14px; }
+.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 0; background: none; color: var(--dim); }
+.tabs button[aria-selected=true] { border-color: var(--accent); color: var(--text); }
+.error { color: var(--bad); margin-top: 10px; overflow-wrap: anywhere; }
+.crumbs { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 6px; }
+.crumbs button { border: 0; padding: 2px 6px; }
+table { width: 100%; border-collapse: collapse; }
+td, th { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+th { font-weight: 500; font-size: 12.5px; color: var(--dim); }
+td:first-child { overflow-wrap: anywhere; }
+td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+td.act { text-align: right; white-space: nowrap; }
+td.act button { padding: 3px 8px; font-size: 12.5px; }
+.name { border: 0; padding: 0; background: none; white-space: normal; text-align: left; font-weight: 600; }
+.name:hover { background: none; text-decoration: underline; }
+.row { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.row > div:first-child { flex: 1; min-width: 220px; overflow-wrap: anywhere; }
+.empty { max-width: 46ch; margin: 14vh auto 0; display: grid; gap: 14px; }
+input, select { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; }
+dialog { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 22px; width: min(440px, 92vw); }
+dialog::backdrop { background: rgb(0 0 0 / .4); }
+form { display: grid; gap: 14px; }
+label { display: grid; gap: 4px; }
+summary { cursor: pointer; }
+details label { margin-top: 10px; }
+.end { justify-content: flex-end; }
+#toast { position: fixed; bottom: 18px; right: 18px; max-width: min(420px, 80vw); background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 8px; overflow-wrap: anywhere; }
+@media (max-width: 760px) { body { grid-template-columns: 160px 1fr; } main { padding: 16px; } .date { display: none; } }

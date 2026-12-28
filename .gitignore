@@ -1,0 +1,9 @@
+node_modules/
+/src-tauri/target/
+/src-tauri/gen/
+/src-tauri/binaries/
+/packaging/flatpak/bin/
+/dist/
+.DS_Store
+.flatpak-builder/
+/build-dir/

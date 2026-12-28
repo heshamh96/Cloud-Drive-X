@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Cloud-Drive-X
+Comment=Google Drive and OneDrive in your file manager
+Exec=cloud-drive-x
+Icon=net.meta_thinking.CloudDriveX
+Categories=Utility;FileTools;
+Keywords=google;drive;onedrive;cloud;sync;

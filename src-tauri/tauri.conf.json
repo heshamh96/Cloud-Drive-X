@@ -1,0 +1,20 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Cloud-Drive-X",
+  "version": "0.1.0",
+  "identifier": "net.meta-thinking.cloud-drive-x",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "Cloud-Drive-X", "width": 980, "height": 660, "minWidth": 640, "minHeight": 440 }],
+    "security": { "csp": "default-src 'self'; style-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost" }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "category": "Utility",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "externalBin": ["binaries/cdx"],
+    "macOS": { "minimumSystemVersion": "12.0" }
+  }
+}
