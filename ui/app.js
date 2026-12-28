@@ -185,27 +185,62 @@ function settingsView(a) {
 }
 function signOut(a) {
   modal(h("h2", {}, `Sign out of ${a.email}?`), h("p", {}, "The drive disappears from this device. Your online files are not changed."),
-    actions("Sign out", async () => { await cdx("logout", a.name); toast(`Signed out of ${a.email}`); }));
+    actions("Sign out", async () => { const r = await cdx("logout", a.name); toast(`Signed out of ${a.email}` + (r.left ? `. macOS kept files that may not be online in ${r.left}` : "")); }));
 }
+
+// The two services, as large buttons.
+const services = (pick) => h("div", { class: "services" }, ["google", "onedrive"].map((k) => h("button", { type: "button", onclick: () => pick(k) }, logo(k, "big"), h("b", {}, PROVIDERS[k]))));
 
 function login() {
   const f = {};
   const field = (key, label, hint, type = "text") => h("label", {}, label, (f[key] = h("input", { type, autocomplete: "off" })), hint && h("small", {}, hint));
-  f.kind = h("select", {}, h("option", { value: "google" }, "Google Drive"), h("option", { value: "onedrive" }, "OneDrive"));
-  modal(h("h2", {}, "Add account"), h("label", {}, "Service", f.kind),
-    h("details", {}, h("summary", {}, "More options"),
+  modal(h("h2", {}, "Add account"), h("p", { class: "dim" }, "Where are your files?"),
+    services((kind) => signIn(kind, [["name", "--name"], ["id", "--client-id"], ["secret", "--client-secret"]].filter(([k]) => f[k].value.trim()).map(([k, flag]) => `${flag}=${f[k].value.trim()}`))),
+    h("details", {}, h("summary", {}, "Advanced"),
       field("name", "Account name", "A short name for the command line, for example work."),
       field("id", "Your own client ID"), field("secret", "Your own client secret", null, "password")),
-    actions("Sign in", async () => {
-      const args = ["login", f.kind.value];
-      for (const [k, flag] of [["name", "--name"], ["id", "--client-id"], ["secret", "--client-secret"]])
-        if (f[k].value.trim()) args.push(`${flag}=${f[k].value.trim()}`);
-      const a = await cdx(...args);
-      current = a.name; dir = ""; entries = null;
-      await cdx("up", a.name);
-      menuState(await cdx("menu", "status")); // sign-in adds it
-      toast(`${a.email} is ready in ${a.mountpoint}`);
-    }, "Finish signing in in your browser…"));
+    h("div", { class: "bar end" }, btn("Cancel", close)));
+}
+
+// Only the newest sign-in may change the dialog; closing it ends the wait.
+let signing = 0;
+async function signIn(kind, extra = []) {
+  const me = ++signing, service = PROVIDERS[kind], live = () => me === signing;
+  const step = (title, text, ...rest) => {
+    modal(h("div", { class: "step" }, logo(kind, "big"), h("h2", {}, title), h("p", { class: "dim", role: "status" }, text)), ...rest);
+    $("dialog").onclose = () => { signing++; $("dialog").onclose = null; window.__TAURI__.core.invoke("login_cancel"); };
+  };
+  const wait = () => h("div", { class: "wait", "aria-hidden": "true" });
+  step("Continue in your browser", `Sign in to ${service} in the page that just opened. This window continues by itself.`, wait(),
+    h("div", { class: "bar end" }, btn("Open the page again", () => window.__TAURI__.core.invoke("login_again").catch((e) => toast(String(e)))), btn("Cancel", close)));
+  let a;
+  try {
+    a = await cdx("login", kind, ...extra);
+    if (!live()) return refresh();
+    current = a.name; dir = ""; entries = null;
+    step("Setting up your drive", `Signed in as ${a.email}.`, wait());
+    await cdx("up", a.name);
+    menuState(await cdx("menu", "status")); // sign-in adds it
+    await refresh();
+    if (!live()) return;
+    step(`${service} is ready`, `Your files are in your file manager, in ${a.mountpoint.split("/").pop()}. They download when you open them.`,
+      h("div", { class: "bar end" }, btn("Done", close), iconBtn("folder", "Open folder", () => { close(); act("Opening…", ["open", a.name], "Opened"); }, "primary")));
+  } catch (e) {
+    if (!live()) return;
+    if (a) await refresh();
+    step(a ? "Your drive didn't start" : "Sign-in didn't finish", plain(String(e), service),
+      h("div", { class: "bar end" }, btn("Close", close), btn("Try again", a ? () => { close(); act("Starting…", ["up", a.name], "Drive started"); } : () => signIn(kind, extra), "primary")));
+  }
+}
+// What went wrong, for someone who has never seen a terminal.
+function plain(e, service) {
+  if (e.includes("own-keys")) return "This copy of Cloud-Drive-X was made for testing and can't sign in. Install the released version.";
+  if (/denied|declined/i.test(e)) return "The sign-in was declined. Try again and allow access.";
+  if (/address already in use|auth webserver/i.test(e)) return "Another sign-in is still waiting. Close it, then try again.";
+  if (/is already used by/.test(e)) return "This account is already added.";
+  if (/no such host|dial tcp|timeout|network|unreachable/i.test(e)) return `Can't reach ${service}. Check your internet connection and try again.`;
+  if (/has no OneDrive/.test(e)) return "This Microsoft account has no OneDrive. Try another account.";
+  return e;
 }
 
 const close = () => $("dialog").close();
@@ -245,9 +280,9 @@ function render() {
       a.running && meter(a.live.cloudUsed, a.live.cloudTotal, `Space used in ${PROVIDERS[a.provider]}`)))));
   const a = account();
   if (!a) {
-    $("main").replaceChildren(h("div", { class: "empty" }, h("div", { class: "logos" }, logo("google", "big"), logo("onedrive", "big")), h("h2", {}, "Your cloud files, in your file manager"),
-      h("p", {}, "Sign in to Google Drive or OneDrive. All your files appear as a normal folder and download when you open them."),
-      h("div", {}, iconBtn("plus", "Add account", login, "primary"))));
+    $("main").replaceChildren(h("div", { class: "empty" }, h("h2", {}, "Your cloud files, in your file manager"),
+      h("p", { class: "dim" }, "Choose where your files are and sign in. They appear as a normal folder and download when you open them."),
+      services((k) => signIn(k))));
     return;
   }
   const views = { files: ["Files", filesView, "folder"], activity: ["Activity", activityView, "activity"], synced: ["Synced folders", syncedView, "sync"], settings: ["Settings", settingsView, "settings"] };

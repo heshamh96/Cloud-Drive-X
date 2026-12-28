@@ -54,6 +54,9 @@ case "remove":
         check("remove", e)
         if let left { print(left.path) }
     }
+    let (now, e): ([NSFileProviderDomain], Error?) = wait { d in NSFileProviderManager.getDomainsWithCompletionHandler { d(($0, $1)) } }
+    check("list", e)
+    if now.contains(where: { $0.identifier == id }) { stop("macOS still shows this drive; try again") }
 case "download":
     // Apple's own request call may wait for hours; reading a file never does.
     guard let known else { stop("not in Finder") }

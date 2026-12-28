@@ -6,3 +6,4 @@ Exec=cloud-drive-x
 Icon=net.meta_thinking.CloudDriveX
 Categories=Utility;FileTools;
 Keywords=google;drive;onedrive;cloud;sync;
+StartupWMClass=cloud-drive-x

@@ -1,9 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use serde_json::Value;
+use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
 mod tray;
@@ -26,27 +28,103 @@ fn run(args: Vec<String>) -> Result<Value, String> {
     if !args.first().is_some_and(|a| ALLOWED.contains(&a.as_str())) {
         return Err("unknown action".into());
     }
-    let out = Command::new(engine()?)
-        .arg("--json")
-        .args(&args)
-        .output()
-        .map_err(|e| format!("Could not start the cdx engine: {e}"))?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    let value: Value = serde_json::from_str(text.trim()).map_err(|_| {
-        let err = String::from_utf8_lossy(&out.stderr);
-        err.lines().last().unwrap_or("cdx gave no answer").to_string()
-    })?;
-    if out.status.success() {
+    if args[0] == "login" {
+        return login(&args);
+    }
+    let out = command(&args)?.output().map_err(no_engine)?;
+    answer(out.status.success(), &out.stdout, &String::from_utf8_lossy(&out.stderr))
+}
+
+fn command(args: &[String]) -> Result<Command, String> {
+    let mut c = Command::new(engine()?);
+    c.arg("--json").args(args);
+    Ok(c)
+}
+
+fn no_engine(e: std::io::Error) -> String {
+    format!("Could not start the cdx engine: {e}")
+}
+
+fn answer(ok: bool, out: &[u8], err: &str) -> Result<Value, String> {
+    let text = String::from_utf8_lossy(out);
+    let value: Value = serde_json::from_str(text.trim())
+        .map_err(|_| err.lines().last().unwrap_or("cdx gave no answer").to_string())?;
+    if ok {
         return Ok(value);
     }
     Err(value["error"].as_str().unwrap_or("Something went wrong").to_string())
 }
 
+/// The sign-in that waits for the browser, and the address it opened.
+static LOGIN: Mutex<Option<(Child, String)>> = Mutex::new(None);
+
+fn login(args: &[String]) -> Result<Value, String> {
+    login_cancel(); // only one can wait for the browser's answer
+    let mut child = command(args)?
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(no_engine)?;
+    let (mut stdout, stderr, id) = (child.stdout.take().unwrap(), child.stderr.take().unwrap(), child.id());
+    *LOGIN.lock().unwrap() = Some((child, String::new()));
+    let messages = std::thread::spawn(move || {
+        let mut all = String::new();
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            if line.starts_with("http") {
+                if let Some((c, url)) = LOGIN.lock().unwrap().as_mut() {
+                    if c.id() == id {
+                        *url = line.clone();
+                    }
+                }
+            }
+            all.push_str(&line);
+            all.push('\n');
+        }
+        all
+    });
+    let mut out = Vec::new();
+    let _ = stdout.read_to_end(&mut out);
+    let err = messages.join().unwrap_or_default();
+    let mine = {
+        let mut l = LOGIN.lock().unwrap();
+        if l.as_ref().is_some_and(|(c, _)| c.id() == id) { l.take() } else { None }
+    };
+    let Some((mut child, _)) = mine else { return Err("cancelled".into()) };
+    let ok = child.wait().map_err(|e| e.to_string())?.success();
+    answer(ok, &out, &err)
+}
+
 #[tauri::command]
-async fn cdx(args: Vec<String>) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || run(args))
+fn login_cancel() {
+    if let Some((mut c, _)) = LOGIN.lock().unwrap().take() {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+}
+
+/// Opens the sign-in page once more, for a browser tab that was closed.
+#[tauri::command]
+fn login_again() -> Result<(), String> {
+    let url = LOGIN.lock().unwrap().as_ref().map(|l| l.1.clone()).unwrap_or_default();
+    if url.is_empty() {
+        return Err("The sign-in page is not ready yet".into());
+    }
+    let open = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let mut c = Command::new(open).arg(url).spawn().map_err(|e| e.to_string())?;
+    std::thread::spawn(move || c.wait());
+    Ok(())
+}
+
+#[tauri::command]
+async fn cdx(app: AppHandle, args: Vec<String>) -> Result<Value, String> {
+    let signing_in = args.first().is_some_and(|a| a == "login");
+    let r = tauri::async_runtime::spawn_blocking(move || run(args))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    if signing_in && !matches!(&r, Err(e) if e == "cancelled") {
+        show(&app); // back from the browser
+    }
+    r
 }
 
 /// Brings the window back, also after it was closed to the menu bar.
@@ -116,7 +194,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![cdx, at_login, panel])
+        .invoke_handler(tauri::generate_handler![cdx, login_again, login_cancel, at_login, panel])
         .setup(move |app| {
             let icon = tray::start(app.handle());
             ICON.store(icon, Ordering::Relaxed);
@@ -146,7 +224,10 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("could not start Cloud-Drive-X");
     app.run(|_app, e| match e {
-        RunEvent::Exit => tray::stop(),
+        RunEvent::Exit => {
+            login_cancel();
+            tray::stop();
+        }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => show(_app),
         _ => {}

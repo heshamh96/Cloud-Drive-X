@@ -51,4 +51,10 @@ check "changes made while stopped go up" 40 'grep -q offline "$C/offline.txt"'
 check "and online ones come down" 30 'grep -q while-off "$D/while.txt"'
 wait_for 30 '"$X" logout cdxtest' # it refuses while files are uploading
 check "sign-out removes it, files stay online" 10 '[ ! -e "$D" ] && [ ! -L "$D" ] && [ -s "$C/hello.txt" ] && ! ls "$HOME/Library/CloudStorage" | grep -q cdx-native-test'
+
+# macOS can know a drive that cdx never saw start, such as after a start that was cut off.
+CDX_DEV=1 "$X" login local --name cdxtest --root "$C" --folder "$D" >/dev/null
+"$(dirname "$X")/cdx-files" add cdxtest cdx-half-started >/dev/null
+check "half-started drive is in Finder" 10 'ls "$HOME/Library/CloudStorage" | grep -q cdx-half-started'
+"$X" logout cdxtest; check "sign-out removes that too" 10 '! ls "$HOME/Library/CloudStorage" | grep -q cdx-half-started'
 exit $bad
