@@ -2,7 +2,7 @@
 
 Google Drive and OneDrive in your file manager, on Linux and macOS.
 
-Your online files appear as a normal folder such as `cdx-you@gmail.com-Gdrive` and download when you open them. Free up space while files stay online, keep chosen folders on this device, sync folders for offline use, and copy between drives.
+Your online files appear as a normal folder such as `cdx-you@gmail.com-Gdrive` and download when you open them. Save a file there, and the change uploads by itself. Free up space while files stay online, keep chosen folders on this device, and copy between drives.
 
 > **Status: early development.** Sign-in with real accounts is still being tested. Keep a backup of important files.
 

@@ -174,26 +174,6 @@ function share(at, name) {
     }));
 }
 
-function syncedView(a) {
-  return h("div", {},
-    h("p", { class: "dim" }, "A synced folder is an ordinary folder that always works offline. Changes go both ways."),
-    a.mirrors.map((m) => h("div", { class: "row" }, sign("sync"),
-      h("div", {}, h("h3", {}, m.local), h("p", { class: "dim" }, `Synced with ${m.remote || "the whole drive"}${m.ready ? "" : ", first sync not finished"}`)),
-      btn("Stop syncing", () => act("Stopping sync…", ["mirror", "rm", m.local], "Stopped. The files stay in both places.")))),
-    h("div", { class: "bar row" }, iconBtn("plus", "Add synced folder", () => addMirror(a), "primary")));
-}
-function addMirror(a) {
-  const remote = h("input", { name: "remote", value: dir, placeholder: "Documents/Work" });
-  modal(h("h2", {}, "Add synced folder"),
-    h("label", {}, `Folder in ${PROVIDERS[a.provider]}`, remote, h("small", {}, "Leave empty for the whole drive.")),
-    actions("Choose local folder…", async () => {
-      const local = await pickFolder();
-      if (!local) return false;
-      await cdx("mirror", "add", `${a.name}:${remote.value.trim()}`, local);
-      toast(`Syncing with ${local}`);
-    }));
-}
-
 // Moves concern two drives, and show with both.
 function movesOf(a) {
   const all = activity.flatMap((v) => (v.running ? v.moves ?? [] : stoppedMoves.filter((j) => j.to.startsWith(`${v.name}:`))));
@@ -407,7 +387,7 @@ function render() {
       services((k) => signIn(k))));
     return;
   }
-  const views = { files: ["Files", filesView, "folder"], activity: ["Activity", activityView, "activity"], synced: ["Synced folders", syncedView, "sync"], settings: ["Settings", settingsView, "settings"] };
+  const views = { files: ["Files", filesView, "folder"], activity: ["Activity", activityView, "activity"], settings: ["Settings", settingsView, "settings"] };
   const l = a.live;
   $("main").replaceChildren(
     h("div", { class: "bar top" }, logo(a.provider, "big"),
