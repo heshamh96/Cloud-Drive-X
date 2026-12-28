@@ -24,6 +24,7 @@ final class Call {
     }
 
     /// Sends one request. `send` is streamed as the body, `save` receives a successful reply's body.
+    /// A reply that begins later in the file (x-from) is added to what `save` holds already.
     func run(_ drive: String, _ method: String, _ path: String, _ query: [String: String] = [:],
              data: Data? = nil, send: URL? = nil, save: URL? = nil, progress: Progress? = nil) throws -> Reply {
         let s = socket(AF_UNIX, SOCK_STREAM, 0)
@@ -77,18 +78,21 @@ final class Call {
         for l in lines.dropFirst() {
             if let c = l.firstIndex(of: ":") { reply.headers[l[..<c].lowercased()] = l[l.index(after: c)...].trimmingCharacters(in: .whitespaces) }
         }
-        var output: FileHandle?
+        var output: FileHandle?, at: UInt64 = 0
         if let save, reply.status == 200 {
-            guard FileManager.default.createFile(atPath: save.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+            at = reply.headers["x-from"].flatMap { UInt64($0) } ?? 0
+            if at == 0 { guard FileManager.default.createFile(atPath: save.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) } }
             output = try FileHandle(forWritingTo: save)
+            try output!.truncate(atOffset: at) // also moves there
+            if let v = reply.headers["x-ver"] { Part.mark(save, v) }
         }
         defer { try? output?.close() }
         let expected = reply.headers["content-length"].flatMap { Int64($0) }
-        if output != nil { progress?.totalUnitCount = max(expected ?? 1, 1) }
+        if output != nil { progress?.totalUnitCount = max(Int64(at) + (expected ?? 1), 1); progress?.completedUnitCount = Int64(at) }
         var got: Int64 = 0
         func take(_ d: Data) throws {
             got += Int64(d.count)
-            if let output { try output.write(contentsOf: d); progress?.completedUnitCount = got } else { reply.body.append(d) }
+            if let output { try output.write(contentsOf: d); progress?.completedUnitCount = Int64(at) + got } else { reply.body.append(d) }
         }
         try take(Data(head[split.upperBound...]))
         while true {
@@ -109,6 +113,29 @@ final class Call {
                 if n <= 0 { throw SocketError.broken }
                 at += n
             }
+        }
+    }
+}
+
+/// A file that is being received. What arrived before a break stays on disk,
+/// so that the download goes on there.
+enum Part {
+    private static let key = "net.meta-thinking.cdx.ver"
+    static func mark(_ u: URL, _ ver: String) { _ = ver.withCString { setxattr(u.path, key, $0, strlen($0), 0, 0) } }
+    static func unmark(_ u: URL) { removexattr(u.path, key, 0) }
+    /// What to ask for, to get only the rest.
+    static func query(_ u: URL) -> [String: String] {
+        var b = [UInt8](repeating: 0, count: 1024)
+        let n = getxattr(u.path, key, &b, b.count, 0, 0)
+        guard n > 0, let size = try? FileManager.default.attributesOfItem(atPath: u.path)[.size] as? Int64, size > 0 else { return [:] }
+        return ["from": String(size), "ver": String(decoding: b[0..<n], as: UTF8.self)]
+    }
+    /// Parts nobody came back for would fill the disk.
+    static func clean(_ dir: URL) {
+        let old = Date().addingTimeInterval(-3 * 86400)
+        for u in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        where u.pathExtension == "part" {
+            if let d = try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, d < old { try? FileManager.default.removeItem(at: u) }
         }
     }
 }

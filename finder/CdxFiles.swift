@@ -1,5 +1,6 @@
 // Puts cdx drives under Locations in Finder. macOS keeps the local copies and
 // asks this extension for files; the drive's cdx worker does the online work.
+import CryptoKit
 import FileProvider
 import UniformTypeIdentifiers
 
@@ -74,7 +75,10 @@ final class Drive {
         guard let p = try? JSONDecoder().decode(Problem.self, from: r.body) else { throw NSFileProviderError(.cannotSynchronize) }
         switch (p.code, p.item) {
         case ("missing", _): throw NSFileProviderError(.noSuchItem)
-        case ("paused", _): throw NSFileProviderError(.serverUnreachable) // macOS keeps the change and tries again
+        case ("paused", _): // macOS keeps the change and tries again
+            throw NSError(domain: NSFileProviderErrorDomain, code: NSFileProviderError.serverUnreachable.rawValue,
+                          userInfo: [NSLocalizedDescriptionKey: "Syncing is paused. Resume it in Cloud-Drive-X."])
+        case ("cancelled", _): throw CocoaError(.userCancelled)
         case ("exists", let n?): throw NSError.fileProviderErrorForCollision(with: Item(n))
         case ("changed", let n?): throw NSError.fileProviderErrorForRejectedDeletion(of: Item(n))
         case ("expired", _): throw NSFileProviderError(.syncAnchorExpired)
@@ -128,6 +132,14 @@ final class Lister: NSObject, NSFileProviderEnumerator {
     }
 }
 
+/// Two downloads never write the same file.
+final class Busy {
+    private let lock = NSLock()
+    private var names = Set<String>()
+    func begin(_ n: String) -> Bool { lock.lock(); defer { lock.unlock() }; return names.insert(n).inserted }
+    func end(_ n: String) { lock.lock(); names.remove(n); lock.unlock() }
+}
+
 /// Collects one of macOS's own lists, such as the files on this Mac.
 final class Collector: NSObject, NSFileProviderEnumerationObserver {
     private var items: [NSFileProviderItem] = []
@@ -143,11 +155,13 @@ final class Collector: NSObject, NSFileProviderEnumerationObserver {
 
 @objc(CdxFiles) final class CdxFiles: NSObject, NSFileProviderReplicatedExtension, NSFileProviderCustomAction {
     let drive: Drive, manager: NSFileProviderManager?
+    private static let busy = Busy()
 
     init(domain: NSFileProviderDomain) {
         drive = Drive(domain.identifier.rawValue)
         manager = NSFileProviderManager(for: domain)
         super.init()
+        if let dir = try? manager?.temporaryDirectoryURL() { Part.clean(dir) }
         materializedItemsDidChange {}
         pendingItemsDidChange {}
     }
@@ -176,16 +190,33 @@ final class Collector: NSObject, NSFileProviderEnumerationObserver {
         job { c, p in
             do {
                 guard let m = self.manager else { throw NSFileProviderError(.providerNotFound) }
-                let to = try m.temporaryDirectoryURL().appendingPathComponent(UUID().uuidString)
+                // The same place each time, so that a download goes on where it broke off.
+                let name = SHA256.hash(data: Data(wire(id).utf8)).map { String(format: "%02x", $0) }.joined()
+                let part = try m.temporaryDirectoryURL().appendingPathComponent(name + ".part")
+                guard Self.busy.begin(part.path) else { throw NSFileProviderError(.serverUnreachable) }
+                defer { Self.busy.end(part.path) }
                 do {
-                    let r = try self.drive.call(c, "GET", "/fp/contents", ["id": wire(id)], save: to, progress: p)
+                    let ask = ["id": wire(id), "auto": request.isSystemRequest ? "1" : "0"].merging(Part.query(part)) { a, _ in a }
+                    let r = try self.drive.call(c, "GET", "/fp/contents", ask, save: part, progress: p)
                     guard let h = r.headers["x-item"], let d = Data(base64Encoded: h) else { throw SocketError.broken }
-                    done(to, Item(try self.decode(Node.self, d)), nil)
+                    let item = Item(try self.decode(Node.self, d))
+                    let to = part.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+                    Part.unmark(part)
+                    try FileManager.default.moveItem(at: part, to: to)
+                    done(to, item, nil)
                 } catch {
-                    try? FileManager.default.removeItem(at: to)
-                    throw p.isCancelled ? CocoaError(.userCancelled) : error
+                    if p.isCancelled { throw CocoaError(.userCancelled) }
+                    // A break has no reason in it. The drive knows whether the user stopped it.
+                    if error is SocketError { _ = try self.drive.call("GET", "/fp/why", ["id": wire(id)]) }
+                    throw error
                 }
-            } catch { done(nil, nil, translate(error)) }
+            } catch {
+                if let e = error as? CocoaError, [.userCancelled, .fileWriteOutOfSpace].contains(e.code), let m = self.manager, let dir = try? m.temporaryDirectoryURL() {
+                    let name = SHA256.hash(data: Data(wire(id).utf8)).map { String(format: "%02x", $0) }.joined()
+                    try? FileManager.default.removeItem(at: dir.appendingPathComponent(name + ".part"))
+                }
+                done(nil, nil, translate(error))
+            }
         }
     }
 

@@ -137,3 +137,9 @@ details label { margin-top: 10px; }
 .end { justify-content: flex-end; }
 #toast { position: fixed; bottom: 18px; right: 18px; max-width: min(420px, 80vw); background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 8px; overflow-wrap: anywhere; }
 @media (max-width: 760px) { body { grid-template-columns: 190px 1fr; } main { padding: 16px; } .date { display: none; } }
+progress.still::-webkit-progress-value { background: var(--dim); }
+.transfer .stop { flex: none; margin-left: -6px; }
+.transfer .stop:hover { color: var(--bad); }
+.bar.top { flex-wrap: nowrap; }
+.bar.top > .grow { min-width: 0; overflow-wrap: anywhere; }
+.bar.top > button { flex: none; }

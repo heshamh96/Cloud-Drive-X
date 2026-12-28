@@ -9,7 +9,8 @@ const iconBtn = (icon, text, onclick, cls, extra = {}) => h("button", { class: c
 // A button of only a picture: its words show on hover and are read aloud.
 const small = (icon, text, onclick, label, cls = "") => h("button", { class: `small ${cls}`, type: "button", onclick, title: text, "aria-label": label }, sign(icon));
 // Always in its place. Without a copy on this device there is nothing to free.
-const freeBtn = (e, name, run) => {
+const freeBtn = (e, name, run, stop) => {
+  if (e.status === "downloading") return small("close", "Cancel the download", () => stop(), `Cancel the download of ${name}`);
   const why = e.status === "online" ? "Nothing to free up: it is online only" : e.status === "uploading" && !e.dir ? "It can be freed once it is uploaded" : "";
   const b = small("free", why || "Free up space", run, why ? `${name}: ${why}` : `Free up space from ${name}`);
   b.disabled = !!why;
@@ -20,7 +21,9 @@ const meter = (used, total, label) => total > 0 && h("meter", { min: 0, max: tot
 
 let shown = "", settings = false, atLogin = false, activity = [], menuOn = false, needsAddOn = false, accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", pending = "", toastTimer;
 const account = () => accounts.find((a) => a.name === current);
-const STATUS = { online: "Online only", partial: "Partly on device", local: "On this device", uploading: "Uploading", folder: "" };
+const STATUS = { online: "Online only", partial: "Partly on device", local: "On this device", uploading: "Uploading", downloading: "Downloading", folder: "" };
+// A kept file that is not here yet is on its way, which "online only" hides.
+const whereText = (e, a) => (e.kept && !e.dir && (e.status === "online" || e.status === "partial") ? (a.paused ? "Waits until you resume" : "Waiting to download") : STATUS[e.status]);
 
 function toast(msg) {
   $("toast").textContent = msg;
@@ -82,13 +85,13 @@ function filesView(a) {
     const at = `${a.name}:${e.path}`, name = e.path.split("/").pop(), own = a.kept.includes(e.path);
     return h("tr", {},
       h("td", {}, h("div", { class: "file" }, picture(name, e.dir), e.dir ? h("button", { class: "name", onclick: () => go(e.path) }, name) : h("span", {}, name))),
-      h("td", {}, h("div", { class: "where" }, mark(e.status), h("span", {}, STATUS[e.status]), e.kept && h("span", { class: "kept", title: "Always kept on this device" }, sign("pin")))),
+      h("td", {}, h("div", { class: "where" }, mark(e.status), h("span", {}, whereText(e, a)), e.kept && h("span", { class: "kept", title: "Always kept on this device" }, sign("pin")))),
       h("td", { class: "num" }, e.dir ? "" : size(e.size)),
       h("td", { class: "num date" }, new Date(e.modTime).toLocaleDateString()),
       h("td", { class: "act" },
         own ? small("unpin", "Stop keeping on this device", () => act("Updating…", ["unkeep", at], `${name} can be freed again`), `Stop keeping ${name}`)
-          : e.kept ? space() : small("pin", "Always keep on this device", () => act("Updating…", ["keep", at], `${name} will stay on this device`), `Always keep ${name} on this device`),
-        freeBtn(e, name, () => act("Freeing up space…", ["free", at], freed)),
+          : e.kept ? space() : small("pin", "Always keep on this device", () => act("Updating…", ["keep", at], a.paused ? `${name} will be downloaded when syncing goes on` : `${name} will stay on this device`), `Always keep ${name} on this device`),
+        freeBtn(e, name, () => act("Freeing up space…", ["free", at], freed), () => act("Cancelling…", ["cancel", at], `${name} is online only`)),
         small("copy", "Copy to…", () => copyTo(at, name, e.dir), `Copy ${name} to another place`),
         e.dir ? space() : small("link", "Create a sharing link", () => share(at, name), `Share ${name}`),
         small("trash", "Delete from this device and the cloud", () => remove(a, at, name, e.dir), `Delete ${name}`, "bad")));
@@ -194,7 +197,7 @@ function activityView(a) {
   const v = activity.find((x) => x.name === a.name);
   const moves = movesOf(a);
   if (!v?.running) return h("div", {}, moves, h("p", { class: "dim" }, "Start this drive to see what it is doing."));
-  const rows = (list) => list.map((t) => transfer(t, a, { where: true }));
+  const rows = (list) => list.map((t) => transfer(t, a, { where: true, cancel: (at) => act("Cancelling…", ["cancel", at], `${t.path.split("/").pop()} is online only`) }));
   return h("div", {}, moves, v.transfers.length ? rows(v.transfers) : !moves.length && h("p", { class: "dim" }, "Nothing is on its way."), v.waiting ? h("p", { class: "dim" }, `${v.waiting} more waiting`) : "",
     v.recent.length ? h("h3", { class: "past" }, "Recently") : "", rows(v.recent));
 }
@@ -346,14 +349,14 @@ async function setPause(what, done) {
 function pauseMenu(a) {
   const all = h("input", { type: "checkbox", "aria-label": "Pause all my drives" });
   const others = accounts.filter((b) => b.running).length > 1;
-  modal(h("h2", {}, "Pause syncing"), h("p", { class: "dim" }, "Your changes stay on this device and are sent afterwards. You can still open your files."),
+  modal(h("h2", {}, "Pause syncing"), h("p", { class: "dim" }, "Your changes stay on this device and are sent afterwards. Nothing downloads meanwhile, so files that are online only do not open."),
     h("div", { class: "pauses" }, PAUSES.map(([text, time]) => h("button", { type: "button", onclick: () => { $("dialog").close(); setPause(() => pause(time, all.checked ? "" : a.name), "Syncing is paused"); } }, text))),
     others && h("div", { class: "bar" }, all, h("span", {}, "Pause all my drives")),
     h("div", { class: "bar end" }, h("button", { type: "button", onclick: () => $("dialog").close() }, "Cancel")));
 }
 function stateText(a) {
   if (!a.running) return "Stopped";
-  const live = activity.find((x) => x.name === a.name)?.transfers ?? [], n = (d) => live.filter((t) => t.direction === d).length;
+  const live = activity.find((x) => x.name === a.name)?.transfers ?? [], n = (d) => live.filter((t) => t.direction === d && !t.paused).length;
   const moving = [n("up") && `Uploading ${n("up")}`, n("down") && `Downloading ${n("down")}`].filter(Boolean).join(", ");
   if (moving) return moving;
   if (a.paused) return a.live.uploading ? `${pausedText(a)}, ${a.live.uploading} waiting` : pausedText(a);
@@ -378,7 +381,7 @@ function render() {
   const views = { files: ["Files", filesView, "folder"], activity: ["Activity", activityView, "activity"], synced: ["Synced folders", syncedView, "sync"], settings: ["Settings", settingsView, "settings"] };
   const l = a.live;
   $("main").replaceChildren(
-    h("div", { class: "bar" }, logo(a.provider, "big"),
+    h("div", { class: "bar top" }, logo(a.provider, "big"),
       h("div", { class: "grow" }, h("h2", {}, a.mountpoint.split("/").pop()),
         h("p", { class: "dim" }, pending || (a.running ? `${stateText(a)}. ${size(l.localUsed)} on this device${l.cloudTotal > 0 ? `, ${size(l.cloudUsed)} of ${size(l.cloudTotal)} used online` : ""}.` : "Stopped"))),
       a.running && iconBtn("folder", "Open folder", () => act("Opening…", ["open", a.name], "Opened"), "primary"),
@@ -386,7 +389,7 @@ function render() {
       a.running && !a.paused && iconBtn("pause", "Pause", () => pauseMenu(a)),
       a.running ? iconBtn("stop", "Stop", () => act("Finishing uploads and stopping…", ["down", a.name], "Drive stopped"), "", { disabled: !!pending })
         : iconBtn("play", "Start", () => act("Starting…", ["up", a.name], "Drive started"), "primary", { disabled: !!pending })),
-    a.running && a.paused ? h("div", { class: "notice" }, sign("pause"), h("span", {}, `${pausedText(a)}. Changes stay on this device and are sent afterwards. You can still open your files.`),
+    a.running && a.paused ? h("div", { class: "notice" }, sign("pause"), h("span", {}, `${pausedText(a)}. Changes stay on this device and are sent afterwards. Online only files open again when you resume.`),
       h("button", { type: "button", class: "primary", onclick: () => setPause(() => resume(a.name), "Syncing goes on") }, "Resume")) : "",
     copies.size ? h("p", { class: "dim" }, `Copying ${[...copies].join(", ")}. Keep this app open.`) : "",
     l?.error ? h("p", { class: "error" }, l.error) : "",
