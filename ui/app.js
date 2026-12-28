@@ -8,6 +8,13 @@ const btn = (text, onclick, cls, extra = {}) => h("button", { class: cls, onclic
 const iconBtn = (icon, text, onclick, cls, extra = {}) => h("button", { class: cls, onclick, type: "button", ...extra }, sign(icon), text);
 // A button of only a picture: its words show on hover and are read aloud.
 const small = (icon, text, onclick, label, cls = "") => h("button", { class: `small ${cls}`, type: "button", onclick, title: text, "aria-label": label }, sign(icon));
+// Always in its place. Without a copy on this device there is nothing to free.
+const freeBtn = (e, name, run) => {
+  const why = e.status === "online" ? "Nothing to free up: it is online only" : e.status === "uploading" && !e.dir ? "It can be freed once it is uploaded" : "";
+  const b = small("free", why || "Free up space", run, why ? `${name}: ${why}` : `Free up space from ${name}`);
+  b.disabled = !!why;
+  return b;
+};
 const space = () => h("span", { class: "space" }); // keeps the buttons of all rows in line
 const meter = (used, total, label) => total > 0 && h("meter", { min: 0, max: total, value: used, high: total * 0.9, "aria-label": label });
 
@@ -81,8 +88,7 @@ function filesView(a) {
       h("td", { class: "act" },
         own ? small("unpin", "Stop keeping on this device", () => act("Updating…", ["unkeep", at], `${name} can be freed again`), `Stop keeping ${name}`)
           : e.kept ? space() : small("pin", "Always keep on this device", () => act("Updating…", ["keep", at], `${name} will stay on this device`), `Always keep ${name} on this device`),
-        e.dir || e.status === "local" || e.status === "partial"
-          ? small("free", "Free up space", () => act("Freeing up space…", ["free", at], freed), `Free up space from ${name}`) : space(),
+        freeBtn(e, name, () => act("Freeing up space…", ["free", at], freed)),
         small("copy", "Copy to…", () => copyTo(at, name, e.dir), `Copy ${name} to another place`),
         e.dir ? space() : small("link", "Create a sharing link", () => share(at, name), `Share ${name}`),
         small("trash", "Delete from this device and the cloud", () => remove(a, at, name, e.dir), `Delete ${name}`, "bad")));
