@@ -7,7 +7,7 @@ typealias ID = NSFileProviderItemIdentifier
 
 struct Node: Decodable {
     let id, parent, name, ver: String
-    let dir, kept, here: Bool
+    let dir, kept, here, full: Bool
     let size, seq: Int64
     let mod: String
 }
@@ -44,11 +44,11 @@ final class Item: NSObject, NSFileProviderItem, NSFileProviderItemDecorating {
         return c
     }
     var itemVersion: NSFileProviderItemVersion {
-        NSFileProviderItemVersion(contentVersion: Data(n.ver.utf8), metadataVersion: Data("\(n.seq).\(n.here)".utf8))
+        NSFileProviderItemVersion(contentVersion: Data(n.ver.utf8), metadataVersion: Data("\(n.seq).\(n.full)".utf8))
     }
-    // Online-only files get Apple's own cloud.
+    // One mark for everything on this Mac. The rest gets Apple's own cloud.
     var decorations: [NSFileProviderItemDecorationIdentifier]? {
-        n.id == "root" ? nil : n.kept ? [.init(actions + "kept")] : n.here && !n.dir ? [.init(actions + "here")] : nil
+        n.id != "root" && n.full ? [.init(actions + "here")] : nil
     }
     var userInfo: [AnyHashable: Any]? { ["kept": n.kept, "here": n.here, "drive": n.id == "root"] }
     var contentPolicy: NSFileProviderContentPolicy { n.kept ? .downloadEagerlyAndKeepDownloaded : .inherited }

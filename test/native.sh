@@ -9,7 +9,7 @@ st() { "$X" ls "cdxtest:$1" | awk '{print $1}'; }
 clean() { "$X" logout cdxtest >/dev/null 2>&1; rm -rf "$BASE"; }
 "$X" status 2>/dev/null | grep -q '^cdxtest ' && { echo "sign out of cdxtest first"; exit 1; }
 trap clean EXIT
-mkdir -p "$C/docs/deep" "$C/many"; echo hello > "$C/hello.txt"; echo deep > "$C/docs/deep/d.txt"; head -c 20000000 /dev/urandom > "$C/big.bin"
+mkdir -p "$C/docs/deep" "$C/many"; echo hello > "$C/hello.txt"; echo deep > "$C/docs/deep/d.txt"; echo in > "$C/docs/in.txt"; head -c 20000000 /dev/urandom > "$C/big.bin"
 for i in $(seq 300); do echo $i > "$C/many/$i.txt"; done
 CDX_DEV=1 "$X" login local --name cdxtest --root "$C" --folder "$D" >/dev/null || exit 1
 "$X" up cdxtest || exit 1
@@ -39,7 +39,9 @@ echo "changed online" > "$C/docs/added.txt"; check "online edit appears" 20 'gre
 rm "$C/docs/added.txt"; check "online delete appears" 20 '[ ! -e "$D/docs/added.txt" ]'
 
 "$X" keep cdxtest:docs; check "always keep downloads by itself" 30 '[ "$(st docs/deep)" = local ]'
-"$X" free cdxtest:docs/deep 2>&1 | grep -q "kept on this device" && echo "ok    kept files refuse to be freed" || { echo "FAIL  kept refuse"; bad=1; }
+"$X" free cdxtest:docs/deep; check "free up space works inside a kept folder" 5 '[ "$(st docs/deep/d.txt)" = online ] && [ "$(st docs/in.txt)" = local ]'
+sleep 8; check "and it does not come back by itself" 1 '[ "$(st docs/deep/d.txt)" = online ]'
+"$X" keep cdxtest:docs; check "keeping it again downloads it again" 30 '[ "$(st docs/deep/d.txt)" = local ]'
 echo later > "$C/docs/later.txt"; check "new files in a kept folder download" 40 '[ "$(st docs | sort -u)" = local ]'
 mv "$D/docs" "$D/papers"; check "rename keeps the mark" 20 '"$X" ls cdxtest: | grep papers | grep -q kept'
 "$X" free cdxtest:papers; check "free removes the mark" 15 '[ "$(st papers/deep)" = online ] && grep -q deep "$C/papers/deep/d.txt"'

@@ -90,7 +90,7 @@ function filesView(a) {
       h("td", { class: "act" },
         own ? btn("Stop keeping", () => act("Updating…", ["unkeep", at], `${name} can be freed again`), "", { "aria-label": `Stop keeping ${name}` })
           : !e.kept && btn("Keep", () => act("Updating…", ["keep", at], `${name} will stay on this device`), "", { "aria-label": `Always keep ${name} on this device` }), " ",
-        (own || !e.kept) && (e.dir || e.status === "local" || e.status === "partial") &&
+        (e.dir || e.status === "local" || e.status === "partial") &&
           btn("Free up space", () => act("Freeing up space…", ["free", at], freed), "", { "aria-label": `Free up space from ${name}` }), " ",
         btn("Copy to…", () => copyTo(at, name, e.dir), "", { "aria-label": `Copy ${name} to another place` }), " ",
         !e.dir && btn("Share", () => share(at, name), "", { "aria-label": `Share ${name}` })));
