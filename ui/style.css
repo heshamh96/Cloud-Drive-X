@@ -82,6 +82,7 @@ svg { flex: none; }
 .path { overflow-wrap: anywhere; }
 .path .sign { width: 15px; height: 15px; }
 .transfer .path { margin-top: 2px; }
+.transfer .count { display: flex; justify-content: space-between; gap: 10px; margin: 5px 0 0; font-size: 12px; font-variant-numeric: tabular-nums; }
 .transfer progress { width: 100%; height: 4px; margin-top: 7px; display: block; }
 progress { appearance: none; border: 0; border-radius: 3px; background: var(--line); overflow: hidden; }
 progress::-webkit-progress-bar { background: var(--line); }

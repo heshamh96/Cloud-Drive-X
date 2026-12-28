@@ -26,9 +26,9 @@ modules:
       - install -Dm755 -t /app/bin cloud-drive-x cdx fusermount3
       - install -Dm644 -t /app/share/applications net.meta_thinking.CloudDriveX.desktop
       - install -Dm644 -t /app/share/metainfo net.meta_thinking.CloudDriveX.metainfo.xml
-      - install -Dm644 linux.svg /app/share/icons/hicolor/scalable/apps/net.meta_thinking.CloudDriveX.svg
+      - install -Dm644 icon.svg /app/share/icons/hicolor/scalable/apps/net.meta_thinking.CloudDriveX.svg
     sources:
       - {type: dir, path: bin}
       - {type: file, path: net.meta_thinking.CloudDriveX.desktop}
       - {type: file, path: net.meta_thinking.CloudDriveX.metainfo.xml}
-      - {type: file, path: ../../src-tauri/icons/linux.svg}
+      - {type: file, path: ../../src-tauri/icons/icon.svg}

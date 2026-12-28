@@ -63,12 +63,14 @@ async function refresh() {
     remember(activity);
     remember([{ moves: stoppedMoves }]);
     shown = shape(activity);
+    if (settings) traffic = Object.assign({}, ...await Promise.all([cdx("parallel"), cdx("speed")]));
   } catch (e) {
     toast(String(e));
   }
   if (!account()) { current = accounts[0]?.name ?? null; dir = ""; entries = null; }
   await list();
 }
+let sizing;
 async function list() {
   const a = account(), at = dir;
   if (a?.running && tab === "files") {
@@ -76,6 +78,8 @@ async function list() {
     try { got = await cdx("ls", `${a.name}:${at}`); } catch (e) { err = String(e); }
     if (a.name !== current || at !== dir) return; // moved on while loading
     entries = got; listError = err;
+    clearTimeout(sizing); // folders whose size the drive is still finding out
+    if (got?.some((e) => e.dir && e.size < 0)) sizing = setTimeout(() => { if (!pending && !document.hidden) list(); }, 1200);
   }
   render();
 }
@@ -94,7 +98,7 @@ function filesView(a) {
     return h("tr", {},
       h("td", {}, h("div", { class: "file" }, picture(name, e.dir), e.dir ? h("button", { class: "name", onclick: () => go(e.path) }, name) : h("span", {}, name))),
       h("td", {}, h("div", { class: "where" }, mark(e.status), h("span", {}, whereText(e, a)), e.kept && h("span", { class: "kept", title: "Always kept on this device" }, sign("pin")))),
-      h("td", { class: "num" }, e.dir ? "" : size(e.size)),
+      h("td", { class: "num" }, e.dir && !(e.size >= 0) ? h("span", { class: "dim", title: "Adding up what is inside" }, "…") : size(e.size)),
       h("td", { class: "num date" }, new Date(e.modTime).toLocaleDateString()),
       h("td", { class: "act" },
         openBtn(e, a, name, () => act("Opening…", ["open", at], e.dir || e.status === "local" || e.status === "uploading" ? `Opened ${name}` : `${name} opens once it is downloaded`)),
@@ -202,7 +206,7 @@ function movesOf(a) {
       j.state === "done" ? act1("done", "Clear from the list", "cancel", "Cleared") : small("trash", "End this move", end, "End this move", "bad")));
   });
 }
-let stoppedMoves = [];
+let stoppedMoves = [], traffic = { parallel: 3, down: 0, up: 0 };
 
 function activityView(a) {
   const v = activity.find((x) => x.name === a.name);
@@ -233,6 +237,15 @@ function limit(a) {
     options.map(([v, t]) => h("option", { value: v, selected: v === a.cacheLimit }, t)));
 }
 
+const atOnce = () => h("select", { "aria-label": "Files downloaded at the same time", disabled: !!pending, onchange: (e) => act("Saving…", ["parallel", e.target.value], "Saved") },
+  Array.from({ length: 10 }, (_, i) => h("option", { value: i + 1, selected: i + 1 === traffic.parallel }, `${i + 1}${i ? " files" : " file"}`)));
+function speedLimit(way, label) {
+  const now = traffic[way], K = 1024, M = K * K, options = [250 * K, 500 * K, M, 2 * M, 5 * M, 10 * M, 20 * M, 50 * M];
+  if (now && !options.includes(now)) options.push(now);
+  return h("select", { "aria-label": label, disabled: !!pending, onchange: (e) => act("Saving…", ["speed", `--${way}`, e.target.value === "0" ? "off" : `${e.target.value}B`], "Speed limit saved") },
+    [0, ...options.sort((x, y) => x - y)].map((v) => h("option", { value: v, selected: v === now }, v ? `${size(v)}/s` : "No limit")));
+}
+
 function settingsView(a) {
   return h("div", {},
     row("disk", "Space on this device", "Above this, the least recently used files go back to online only. Kept files always stay.", limit(a)),
@@ -260,6 +273,11 @@ function appSettings() {
     row("menu", "Right-click actions", "Free up space, keep, share, copy and delete from your file manager.",
       check("Right-click actions", menuOn, async (on) => { const r = await act("Saving…", ["menu", on ? "on" : "off"], "Right-click actions updated"); if (r) menuState(r); })),
     needsAddOn && row("menu", "Markers in Files", "Ubuntu and other GNOME systems need a small add-on to show which files are online. Your system asks for your password, then Files restarts.", iconBtn("down", "Install", setup, "primary", { disabled: !!pending })),
+    h("h3", { class: "past" }, "Internet use"),
+    h("p", { class: "dim" }, "These count for all your drives together."),
+    row("sync", "Files at the same time", "How many files download at once. A file you open yourself never waits for the others.", atOnce()),
+    row("down", "Download speed", "The most syncing may use, so your other apps stay fast.", speedLimit("down", "Download speed limit")),
+    row("up", "Upload speed", "The most syncing may use to send your changes.", speedLimit("up", "Upload speed limit")),
     accounts.length > 0 && h("h3", { class: "past" }, "Space on this device"),
     accounts.length > 0 && h("p", { class: "dim" }, `The most each drive may use here${free ? `. This device has ${size(free)} free` : ""}. Above the limit, files that are safely online and that you used least go back to online only.`),
     accounts.map((a) => row(logo(a.provider), PROVIDERS[a.provider], `${a.email}${a.running ? `, using ${size(a.live.localUsed)}` : ""}`, limit(a))));
@@ -412,7 +430,7 @@ function render() {
 $("add").prepend(sign("plus"));
 $("add").onclick = login;
 $("settings").prepend(sign("settings"));
-$("settings").onclick = () => { settings = true; render(); };
+$("settings").onclick = () => { settings = true; render(); refresh(); };
 cdx("menu", "status").then(menuState, () => {});
 window.__TAURI__.core.invoke("at_login", { on: null }).then((v) => { atLogin = v; render(); }, () => {});
 refresh();

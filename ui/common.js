@@ -90,24 +90,23 @@ function left(seconds) {
 // cancel: ends this download.
 export function transfer(t, a, { twin, where, cancel } = {}) {
   const name = t.path.split("/").pop(), cloud = PROVIDERS[a.provider] + (twin ? ` (${a.email})` : ""), over = !!t.ended;
-  const amount = h("span", {}), whole = h("span", { class: "whole" }), words = t.paused ? "Paused · " : `${(over ? DID : DOING)[t.direction]} ${cloud} · `;
+  const amount = h("span", {}), speedNow = h("span", {}), words = t.paused ? "Paused" : `${(over ? DID : DOING)[t.direction]} ${cloud}`;
+  const count = (done) => (amount.textContent = t.size > 0 ? `${size(Math.min(done, t.size))} of ${size(t.size)}` : size(done));
   const bar = !over && t.size > 0 && h("progress", { max: t.size, value: t.done, "aria-label": name, class: t.paused ? "still" : "" });
   const e = h("div", { class: "transfer", title: t.path }, picture(name, false),
     h("div", {}, h("h3", {}, name),
       h("p", { class: t.error ? "state error" : "state dim" }, logo(a.provider, "tiny"),
-        h("span", {}, t.error ? `Not ${DID[t.direction].toLowerCase()} ${cloud}: ${t.error}` : over ? words + ago(t.ended) : words, !over && !t.error && [amount, whole])),
+        h("span", {}, t.error ? `Not ${DID[t.direction].toLowerCase()} ${cloud}: ${t.error}` : over ? `${words} · ${ago(t.ended)}` : words)),
       where && h("p", { class: "state dim path" }, sign("folder"), h("span", {}, [PROVIDERS[a.provider], ...t.path.split("/").slice(0, -1)].join(" › "))),
-      bar),
+      bar, !over && !t.error && h("p", { class: "count dim" }, amount, speedNow)),
     h("span", { class: `way ${t.error ? "bad" : over ? "done" : ""}` }, sign(t.error ? "problem" : over ? "done" : t.paused ? "pause" : t.direction)),
     !over && t.cancelable && cancel && h("button", { type: "button", class: "small stop", title: "Cancel the download", "aria-label": `Cancel the download of ${name}`,
       onclick: (ev) => { ev.currentTarget.disabled = true; cancel(`${a.name}:${t.path}`); } }, sign("close")));
-  if (t.paused) {
-    amount.textContent = t.size > 0 ? `${Math.floor((100 * t.done) / t.size)}%` : "";
-    whole.textContent = t.size > 0 ? ` of ${size(t.size)}` : "";
-  } else if (!over) glide(keyOf(t, a), t.done, painter(e, (done, speed) => {
+  if (t.paused) count(t.done);
+  else if (!over) glide(keyOf(t, a), t.done, painter(e, (done, speed) => {
     if (bar) bar.value = done;
-    amount.textContent = t.size > 0 ? `${Math.min(100, Math.floor((100 * done) / t.size))}%` : size(done);
-    whole.textContent = (t.size > 0 ? ` of ${size(t.size)}` : "") + (speed > 0 ? ` · ${size(speed)}/s` : "");
+    count(done);
+    speedNow.textContent = speed > 0 ? `${size(speed)}/s` : "";
   }));
   return e;
 }

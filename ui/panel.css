@@ -9,7 +9,6 @@ header h1 { margin: 0; font-size: 14px; }
 main { flex: 1; padding: 2px 16px; }
 main h2 { font-size: 12px; font-weight: 500; color: var(--dim); margin: 12px 0 0; }
 .transfer h3 { font-size: 13px; }
-.whole { display: none; }
 .transfer .state span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .move { margin: 10px 0 2px; padding: 10px 11px 11px; }
 .move h3 { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
