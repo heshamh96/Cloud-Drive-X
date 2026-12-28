@@ -78,6 +78,9 @@ final class Drive {
         case ("paused", _): // macOS keeps the change and tries again
             throw NSError(domain: NSFileProviderErrorDomain, code: NSFileProviderError.serverUnreachable.rawValue,
                           userInfo: [NSLocalizedDescriptionKey: "Syncing is paused. Resume it in Cloud-Drive-X."])
+        case ("offline", _):
+            throw NSError(domain: NSFileProviderErrorDomain, code: NSFileProviderError.serverUnreachable.rawValue,
+                          userInfo: [NSLocalizedDescriptionKey: "There is no internet connection. The change is sent when it is back."])
         case ("cancelled", _): throw CocoaError(.userCancelled)
         case ("exists", let n?): throw NSError.fileProviderErrorForCollision(with: Item(n))
         case ("changed", let n?): throw NSError.fileProviderErrorForRejectedDeletion(of: Item(n))

@@ -369,6 +369,7 @@ function stateText(a) {
   const moving = [n("up") && `Uploading ${n("up")}`, n("down") && `Downloading ${n("down")}`].filter(Boolean).join(", ");
   if (moving) return moving;
   if (a.paused) return a.live.uploading ? `${pausedText(a)}, ${a.live.uploading} waiting` : pausedText(a);
+  if (a.live.offline) return a.live.uploading ? `No internet, ${a.live.uploading} waiting` : "No internet";
   if (a.live.uploading) return "Syncing";
   return a.live.activity || "Up to date";
 }
@@ -400,6 +401,7 @@ function render() {
         : iconBtn("play", "Start", () => act("Starting…", ["up", a.name], "Drive started"), "primary", { disabled: !!pending })),
     a.running && a.paused ? h("div", { class: "notice" }, sign("pause"), h("span", {}, `${pausedText(a)}. Changes stay on this device and are sent afterwards. Online only files open again when you resume.`),
       h("button", { type: "button", class: "primary", onclick: () => setPause(() => resume(a.name), "Syncing goes on") }, "Resume")) : "",
+    a.running && !a.paused && l.offline ? h("div", { class: "notice" }, sign("offline"), h("span", {}, "No internet connection. Keep working: your changes stay on this device and are sent by themselves when it is back.")) : "",
     copies.size ? h("p", { class: "dim" }, `Copying ${[...copies].join(", ")}. Keep this app open.`) : "",
     l?.error ? h("p", { class: "error" }, l.error) : "",
     needsAddOn ? h("div", { class: "notice" }, sign("menu"), h("span", {}, "Files can't show which of your files are online yet."), btn("Install the add-on", setup, "", { disabled: !!pending })) : "",

@@ -79,7 +79,9 @@ func manager(_ d: NSFileProviderDomain) -> NSFileProviderManager {
     return m
 }
 func signal(_ m: NSFileProviderManager) {
-    let _: Error? = wait { d in m.signalErrorResolved(NSFileProviderError(.serverUnreachable)) { d($0) } }
+    for e in [NSFileProviderError(.serverUnreachable), NSFileProviderError(.cannotSynchronize)] {
+        let _: Error? = wait { d in m.signalErrorResolved(e) { d($0) } }
+    }
     check("signal", wait { d in m.signalEnumerator(for: .workingSet) { d($0) } })
 }
 

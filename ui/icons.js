@@ -28,6 +28,7 @@ const SIGNS = {
   bar: line(`<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 9.5h18M17 7.3h.1"/>`),
   menu: line(`<path d="m5 4 6 15 2.3-6.2L19.5 10.5z"/>`),
   migrate: line(`<path d="M3 8h13M12.5 4.5 16 8l-3.5 3.5M21 16H8M11.5 12.5 8 16l3.5 3.5"/>`),
+  offline: line(`<path d="M7 18a4 4 0 0 1-.6-7.95M9.5 6.6A5.5 5.5 0 0 1 17 10.6a3.7 3.7 0 0 1 2.7 6M15.5 18H10M4 4l16 16"/>`),
   pause: line(`<path d="M9 6v12M15 6v12"/>`),
   open: line(`<path d="M13.5 4.5h6v6M19.5 4.5 11 13M17.5 14v4a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8A1.5 1.5 0 0 1 6 6.5h4"/>`),
   download: line(`<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>`),

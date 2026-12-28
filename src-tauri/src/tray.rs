@@ -83,11 +83,13 @@ pub fn describe(report: &Value) -> (Vec<Line>, &'static str, usize) {
     let problem = accounts.iter().map(|a| text(a, "error")).find(|e| !e.is_empty());
     let running = accounts.iter().any(|a| a["running"] == true);
     let paused = running && accounts.iter().filter(|a| a["running"] == true).all(|a| a["paused"] == true);
+    let offline = accounts.iter().any(|a| a["running"] == true && a["paused"] != true && a["offline"] == true);
 
     let summary = match (up, down) {
         (0, 0) if accounts.is_empty() => "No account yet".to_string(),
         (0, 0) if !running => "Drives are stopped".to_string(),
         (0, 0) if paused => "Paused".to_string(),
+        (0, 0) if offline => "No internet".to_string(),
         (0, 0) if problem.is_some() => "Something needs attention".to_string(),
         (0, 0) => "Up to date".to_string(),
         (u, 0) => format!("Uploading {u}"),
@@ -467,6 +469,9 @@ mod tests {
         held[0]["paused"] = json!(true);
         assert_eq!(first(&held), ("Paused".into(), "idle"));
         assert!(describe(&held).0.iter().any(|l| l.0 == "resume") && !describe(&held).0.iter().any(|l| l.0.starts_with("pause:")));
+        let mut off = one(true, "");
+        off[0]["offline"] = json!(true);
+        assert_eq!(first(&off), ("No internet".into(), "idle"));
         assert_eq!(first(&one(false, "")), ("Drives are stopped".into(), "idle"));
         assert_eq!(first(&one(true, "disk full")), ("Something needs attention".into(), "problem"));
         assert_eq!(short(&"é".repeat(60)).chars().count(), 37);
