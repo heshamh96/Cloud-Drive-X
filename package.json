@@ -4,7 +4,7 @@
   "private": true,
   "license": "GPL-3.0-only",
   "scripts": {
-    "cdx": "scripts/build-cdx.sh",
+    "cdx": "scripts/build-cdx.sh && scripts/build-finder.sh",
     "dev": "npm run cdx && tauri dev",
     "build": "npm run cdx && tauri build",
     "test": "node --test scripts/parity.test.mjs"

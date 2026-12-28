@@ -8,6 +8,8 @@ Your online files appear as a normal folder such as `cdx-you@gmail.com-Gdrive` a
 
 Everything the window does goes through [cdx](https://github.com/heshamh96/cdx-cli), the command line tool bundled inside, so both always offer the same actions. A test enforces this.
 
+On macOS 13 or later, drives appear in Finder under *Locations*, with markers and right-click actions, like the official apps. On Linux, markers need your file manager's Python support; see [cdx](https://github.com/heshamh96/cdx-cli#markers).
+
 ## Build
 
 Needs Rust, Go and Node, with [cdx-cli](https://github.com/heshamh96/cdx-cli) checked out next to this folder (or set `CDX_SRC`).
@@ -17,6 +19,8 @@ npm install
 npm run dev
 npm test
 ```
+
+On macOS, drives only appear under *Locations* in an app signed with a real identity: set `SIGN` when building. Otherwise they are mounted as folders. `test/native.sh` tests the installed app.
 
 ## Permissions of the Flatpak
 

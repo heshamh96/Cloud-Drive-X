@@ -1,0 +1,277 @@
+// Puts cdx drives under Locations in Finder. macOS keeps the local copies and
+// asks this extension for files; the drive's cdx worker does the online work.
+import FileProvider
+import UniformTypeIdentifiers
+
+typealias ID = NSFileProviderItemIdentifier
+
+struct Node: Decodable {
+    let id, parent, name, ver: String
+    let dir, kept, here: Bool
+    let size, seq: Int64
+    let mod: String
+}
+
+private let dates: ISO8601DateFormatter = {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return f
+}()
+private let wholeDates = ISO8601DateFormatter()
+
+let actions = "net.meta-thinking.cloud-drive-x."
+
+func wire(_ id: ID) -> String { id == .rootContainer ? "root" : id.rawValue }
+func local(_ id: String) -> ID { id == "root" ? .rootContainer : ID(id) }
+
+final class Item: NSObject, NSFileProviderItem, NSFileProviderItemDecorating {
+    let n: Node
+    init(_ n: Node) { self.n = n }
+    var itemIdentifier: ID { local(n.id) }
+    var parentItemIdentifier: ID { n.id == "root" ? .rootContainer : local(n.parent) }
+    var filename: String { n.id == "root" ? "cdx" : n.name }
+    var contentType: UTType {
+        if n.dir { return .folder }
+        return UTType(filenameExtension: (n.name as NSString).pathExtension, conformingTo: .data) ?? .data
+    }
+    var documentSize: NSNumber? { n.dir || n.size < 0 ? nil : NSNumber(value: n.size) }
+    var contentModificationDate: Date? { n.id == "root" ? nil : dates.date(from: n.mod) ?? wholeDates.date(from: n.mod) }
+    var capabilities: NSFileProviderItemCapabilities {
+        if n.id == "root" { return [.allowsReading, .allowsContentEnumerating, .allowsAddingSubItems] }
+        var c: NSFileProviderItemCapabilities = [.allowsReading, .allowsRenaming, .allowsReparenting, .allowsTrashing, .allowsDeleting]
+        // Google Docs are exported when read and can't be written back.
+        if n.dir { c.formUnion([.allowsContentEnumerating, .allowsAddingSubItems]) } else if n.size >= 0 { c.insert(.allowsWriting) }
+        return c
+    }
+    var itemVersion: NSFileProviderItemVersion {
+        NSFileProviderItemVersion(contentVersion: Data(n.ver.utf8), metadataVersion: Data("\(n.seq).\(n.here)".utf8))
+    }
+    // Online-only files get Apple's own cloud.
+    var decorations: [NSFileProviderItemDecorationIdentifier]? {
+        n.id == "root" ? nil : n.kept ? [.init(actions + "kept")] : n.here && !n.dir ? [.init(actions + "here")] : nil
+    }
+    var userInfo: [AnyHashable: Any]? { ["kept": n.kept, "here": n.here, "drive": n.id == "root"] }
+    var contentPolicy: NSFileProviderContentPolicy { n.kept ? .downloadEagerlyAndKeepDownloaded : .inherited }
+}
+
+struct Page: Decodable { let items: [Node]; let gone: [String]?; let anchor: String; let more: Bool }
+struct Problem: Decodable { let code, error: String; let item: Node? }
+struct Modified: Decodable { let item: Node; let refetch: Bool }
+
+func translate(_ error: Error) -> Error {
+    guard error is SocketError else { return error }
+    return NSFileProviderError(.serverUnreachable)
+}
+
+final class Drive {
+    let name: String
+    init(_ name: String) { self.name = name }
+
+    func call(_ c: Call = Call(), _ method: String, _ path: String, _ query: [String: String] = [:],
+              data: Data? = nil, send: URL? = nil, save: URL? = nil, progress: Progress? = nil) throws -> Reply {
+        let r = try c.run(name, method, path, query, data: data, send: send, save: save, progress: progress)
+        if r.status == 200 { return r }
+        guard let p = try? JSONDecoder().decode(Problem.self, from: r.body) else { throw NSFileProviderError(.cannotSynchronize) }
+        switch (p.code, p.item) {
+        case ("missing", _): throw NSFileProviderError(.noSuchItem)
+        case ("exists", let n?): throw NSError.fileProviderErrorForCollision(with: Item(n))
+        case ("changed", let n?): throw NSError.fileProviderErrorForRejectedDeletion(of: Item(n))
+        case ("expired", _): throw NSFileProviderError(.syncAnchorExpired)
+        default: throw NSError(domain: NSFileProviderErrorDomain, code: NSFileProviderError.cannotSynchronize.rawValue,
+                               userInfo: [NSLocalizedDescriptionKey: p.error])
+        }
+    }
+
+    func get<T: Decodable>(_ t: T.Type, _ path: String, _ query: [String: String] = [:]) throws -> T {
+        try JSONDecoder().decode(t, from: call("GET", path, query).body)
+    }
+
+    func call(_ method: String, _ path: String, _ query: [String: String] = [:], data: Data? = nil) throws -> Reply {
+        try call(Call(), method, path, query, data: data)
+    }
+}
+
+let work = DispatchQueue(label: "cdx", qos: .userInitiated, attributes: .concurrent)
+
+final class Lister: NSObject, NSFileProviderEnumerator {
+    let drive: Drive, id: ID
+    init(_ d: Drive, _ i: ID) { drive = d; id = i }
+    func invalidate() {}
+
+    func enumerateItems(for o: NSFileProviderEnumerationObserver, startingAt page: NSFileProviderPage) {
+        // The working set starts empty: macOS learns about items by opening folders.
+        guard id != .workingSet else { o.finishEnumerating(upTo: nil); return }
+        work.async {
+            do {
+                let from = Int(String(decoding: page.rawValue, as: UTF8.self)) ?? 0
+                let p = try self.drive.get(Page.self, "/fp/children", ["id": wire(self.id), "from": String(from)])
+                o.didEnumerate(p.items.map(Item.init))
+                o.finishEnumerating(upTo: p.more ? NSFileProviderPage(Data(String(from + p.items.count).utf8)) : nil)
+            } catch { o.finishEnumeratingWithError(translate(error)) }
+        }
+    }
+
+    func enumerateChanges(for o: NSFileProviderChangeObserver, from a: NSFileProviderSyncAnchor) {
+        work.async {
+            do {
+                let p = try self.drive.get(Page.self, "/fp/changes", ["since": String(decoding: a.rawValue, as: UTF8.self)])
+                if !p.items.isEmpty { o.didUpdate(p.items.map(Item.init)) }
+                if let g = p.gone, !g.isEmpty { o.didDeleteItems(withIdentifiers: g.map(local)) }
+                o.finishEnumeratingChanges(upTo: NSFileProviderSyncAnchor(Data(p.anchor.utf8)), moreComing: p.more)
+            } catch { o.finishEnumeratingWithError(translate(error)) }
+        }
+    }
+
+    func currentSyncAnchor(completionHandler c: @escaping (NSFileProviderSyncAnchor?) -> Void) {
+        work.async { c((try? self.drive.get(Page.self, "/fp/changes"))?.anchor.data(using: .utf8).map { NSFileProviderSyncAnchor($0) }) }
+    }
+}
+
+/// Collects one of macOS's own lists, such as the files on this Mac.
+final class Collector: NSObject, NSFileProviderEnumerationObserver {
+    private var items: [NSFileProviderItem] = []
+    private let source: NSFileProviderEnumerator, done: ([NSFileProviderItem]?) -> Void
+    init(_ s: NSFileProviderEnumerator, _ d: @escaping ([NSFileProviderItem]?) -> Void) { source = s; done = d }
+    func start() { source.enumerateItems(for: self, startingAt: NSFileProviderPage(Data())) }
+    func didEnumerate(_ i: [NSFileProviderItemProtocol]) { items += i }
+    func finishEnumerating(upTo p: NSFileProviderPage?) {
+        if let p { source.enumerateItems(for: self, startingAt: p) } else { source.invalidate(); done(items) }
+    }
+    func finishEnumeratingWithError(_ e: Error) { source.invalidate(); done(nil) }
+}
+
+@objc(CdxFiles) final class CdxFiles: NSObject, NSFileProviderReplicatedExtension, NSFileProviderCustomAction {
+    let drive: Drive, manager: NSFileProviderManager?
+
+    init(domain: NSFileProviderDomain) {
+        drive = Drive(domain.identifier.rawValue)
+        manager = NSFileProviderManager(for: domain)
+        super.init()
+        materializedItemsDidChange {}
+        pendingItemsDidChange {}
+    }
+
+    func invalidate() {}
+
+    /// Runs a job that Finder can show the progress of and cancel.
+    private func job(_ f: @escaping (Call, Progress) -> Void) -> Progress {
+        let p = Progress(totalUnitCount: 1), c = Call()
+        p.cancellationHandler = { c.cancel() }
+        work.async { f(c, p); if !p.isCancelled { p.completedUnitCount = p.totalUnitCount } }
+        return p
+    }
+
+    private func decode<T: Decodable>(_ t: T.Type, _ d: Data) throws -> T { try JSONDecoder().decode(t, from: d) }
+
+    func item(for id: ID, request: NSFileProviderRequest, completionHandler done: @escaping (NSFileProviderItem?, Error?) -> Void) -> Progress {
+        job { _, _ in
+            guard id != .trashContainer else { done(nil, NSFileProviderError(.noSuchItem)); return }
+            do { done(Item(try self.drive.get(Node.self, "/fp/item", ["id": wire(id)])), nil) } catch { done(nil, translate(error)) }
+        }
+    }
+
+    func fetchContents(for id: ID, version: NSFileProviderItemVersion?, request: NSFileProviderRequest,
+                       completionHandler done: @escaping (URL?, NSFileProviderItem?, Error?) -> Void) -> Progress {
+        job { c, p in
+            do {
+                guard let m = self.manager else { throw NSFileProviderError(.providerNotFound) }
+                let to = try m.temporaryDirectoryURL().appendingPathComponent(UUID().uuidString)
+                do {
+                    let r = try self.drive.call(c, "GET", "/fp/contents", ["id": wire(id)], save: to, progress: p)
+                    guard let h = r.headers["x-item"], let d = Data(base64Encoded: h) else { throw SocketError.broken }
+                    done(to, Item(try self.decode(Node.self, d)), nil)
+                } catch {
+                    try? FileManager.default.removeItem(at: to)
+                    throw p.isCancelled ? CocoaError(.userCancelled) : error
+                }
+            } catch { done(nil, nil, translate(error)) }
+        }
+    }
+
+    /// Files that only mean something on this Mac.
+    private static func skip(_ t: NSFileProviderItem) -> Bool {
+        let n = t.filename
+        return n == ".DS_Store" || n == ".localized" || n == "Icon\r" || n.hasPrefix("._") || t.contentType == .symbolicLink || t.contentType == .aliasFile
+    }
+
+    private static func date(_ d: Date??) -> String? { (d ?? nil).map { String(Int64($0.timeIntervalSince1970 * 1000)) } }
+
+    func createItem(basedOn t: NSFileProviderItem, fields: NSFileProviderItemFields, contents: URL?, options: NSFileProviderCreateItemOptions,
+                    request: NSFileProviderRequest, completionHandler done: @escaping (NSFileProviderItem?, NSFileProviderItemFields, Bool, Error?) -> Void) -> Progress {
+        job { c, p in
+            do {
+                if Self.skip(t) { throw NSFileProviderError(.excludedFromSync) }
+                let dir = t.contentType?.conforms(to: .directory) ?? false
+                var q = ["parent": wire(t.parentItemIdentifier), "name": t.filename, "dir": dir ? "1" : "0"]
+                q["mod"] = Self.date(t.contentModificationDate)
+                let r = try self.drive.call(c, "POST", "/fp/create", q, send: dir ? nil : contents, progress: p)
+                done(Item(try self.decode(Node.self, r.body)), [], false, nil)
+            } catch { done(nil, [], false, translate(error)) }
+        }
+    }
+
+    func modifyItem(_ i: NSFileProviderItem, baseVersion: NSFileProviderItemVersion, changedFields f: NSFileProviderItemFields, contents: URL?,
+                    options: NSFileProviderModifyItemOptions, request: NSFileProviderRequest,
+                    completionHandler done: @escaping (NSFileProviderItem?, NSFileProviderItemFields, Bool, Error?) -> Void) -> Progress {
+        job { c, p in
+            do {
+                var q = ["id": wire(i.itemIdentifier)]
+                if f.contains(.filename) { q["name"] = i.filename }
+                if f.contains(.parentItemIdentifier) { q["parent"] = wire(i.parentItemIdentifier) }
+                if f.contains(.contentModificationDate) || contents != nil { q["mod"] = Self.date(i.contentModificationDate) }
+                let send = f.contains(.contents) ? contents : nil
+                if send != nil { q["contents"] = "1"; q["base"] = String(decoding: baseVersion.contentVersion, as: UTF8.self) }
+                let r = try self.drive.call(c, "POST", "/fp/modify", q, send: send, progress: p)
+                let m = try self.decode(Modified.self, r.body)
+                done(Item(m.item), [], m.refetch, nil)
+            } catch { done(nil, [], false, translate(error)) }
+        }
+    }
+
+    func deleteItem(identifier: ID, baseVersion: NSFileProviderItemVersion, options: NSFileProviderDeleteItemOptions,
+                    request: NSFileProviderRequest, completionHandler done: @escaping (Error?) -> Void) -> Progress {
+        job { c, _ in
+            do {
+                let q = ["id": wire(identifier), "recursive": options.contains(.recursive) ? "1" : "0",
+                         "base": String(decoding: baseVersion.contentVersion, as: UTF8.self)]
+                _ = try self.drive.call(c, "POST", "/fp/delete", q)
+                done(nil)
+            } catch { done(translate(error)) }
+        }
+    }
+
+    /// A right-click action, defined in Info.plist. cdx runs it, as this extension may not start programs.
+    func performAction(identifier: NSFileProviderExtensionActionIdentifier, onItemsWithIdentifiers ids: [ID],
+                       completionHandler done: @escaping (Error?) -> Void) -> Progress {
+        job { c, _ in
+            do {
+                let d = try JSONEncoder().encode(ids.map(wire))
+                _ = try self.drive.call(c, "POST", "/fp/action", ["name": String(identifier.rawValue.dropFirst(actions.count))], data: d)
+                done(nil)
+            } catch { done(translate(error)) }
+        }
+    }
+
+    func enumerator(for id: ID, request: NSFileProviderRequest) throws -> NSFileProviderEnumerator {
+        if id == .trashContainer { throw NSFileProviderError(.noSuchItem) }
+        return Lister(drive, id)
+    }
+
+    func materializedItemsDidChange(completionHandler done: @escaping () -> Void) {
+        guard let m = manager else { done(); return }
+        Collector(m.enumeratorForMaterializedItems()) { items in
+            if let items, let d = try? JSONEncoder().encode(items.filter { $0.contentType != .folder }.map { wire($0.itemIdentifier) }) {
+                _ = try? self.drive.call("POST", "/fp/present", data: d)
+            }
+            done()
+        }.start()
+    }
+
+    func pendingItemsDidChange(completionHandler done: @escaping () -> Void) {
+        guard let m = manager else { done(); return }
+        Collector(m.enumeratorForPendingItems()) { items in
+            if let items { _ = try? self.drive.call("POST", "/fp/pending", ["count": String(items.count)]) }
+            done()
+        }.start()
+    }
+}

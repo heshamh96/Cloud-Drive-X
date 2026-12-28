@@ -2,6 +2,7 @@ node_modules/
 /src-tauri/target/
 /src-tauri/gen/
 /src-tauri/binaries/
+/src-tauri/finder/
 /packaging/flatpak/bin/
 /dist/
 .DS_Store

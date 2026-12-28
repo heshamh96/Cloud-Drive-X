@@ -15,6 +15,13 @@
     "category": "Utility",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "externalBin": ["binaries/cdx"],
-    "macOS": { "minimumSystemVersion": "12.0" }
+    "macOS": {
+      "minimumSystemVersion": "13.0",
+      "signingIdentity": "-",
+      "files": {
+        "PlugIns/CdxFiles.appex": "finder/CdxFiles.appex",
+        "MacOS/cdx-files": "finder/cdx-files"
+      }
+    }
   }
 }

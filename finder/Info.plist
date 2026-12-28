@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>net.meta-thinking.cloud-drive-x.files</string>
+<key>CFBundleName</key><string>Cloud-Drive-X</string>
+<key>CFBundleDisplayName</key><string>Cloud-Drive-X</string>
+<key>CFBundleExecutable</key><string>CdxFiles</string>
+<key>CFBundlePackageType</key><string>XPC!</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleVersion</key><string>0.1.0</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleSymbolName</key><string>externaldrive.badge.icloud</string></dict></dict>
+<key>NSExtension</key><dict>
+<key>NSExtensionPointIdentifier</key><string>com.apple.fileprovider-nonui</string>
+<key>NSExtensionPrincipalClass</key><string>CdxFiles</string>
+<key>NSExtensionFileProviderActions</key><array>
+<dict><key>NSExtensionFileProviderActionIdentifier</key><string>net.meta-thinking.cloud-drive-x.free</string><key>NSExtensionFileProviderActionName</key><string>Free Up Space</string><key>NSExtensionFileProviderActionActivationRule</key><string>fileproviderItems.@count &gt; 0 AND SUBQUERY ( fileproviderItems, $i, $i.userInfo.here == NO ).@count == 0</string></dict>
+<dict><key>NSExtensionFileProviderActionIdentifier</key><string>net.meta-thinking.cloud-drive-x.keep</string><key>NSExtensionFileProviderActionName</key><string>Always Keep on This Mac</string><key>NSExtensionFileProviderActionActivationRule</key><string>fileproviderItems.@count &gt; 0 AND SUBQUERY ( fileproviderItems, $i, $i.userInfo.kept == YES ).@count == 0</string></dict>
+<dict><key>NSExtensionFileProviderActionIdentifier</key><string>net.meta-thinking.cloud-drive-x.unkeep</string><key>NSExtensionFileProviderActionName</key><string>Stop Keeping on This Mac</string><key>NSExtensionFileProviderActionActivationRule</key><string>fileproviderItems.@count &gt; 0 AND SUBQUERY ( fileproviderItems, $i, $i.userInfo.kept == NO ).@count == 0</string></dict>
+<dict><key>NSExtensionFileProviderActionIdentifier</key><string>net.meta-thinking.cloud-drive-x.link</string><key>NSExtensionFileProviderActionName</key><string>Copy Sharing Link</string><key>NSExtensionFileProviderActionActivationRule</key><string>fileproviderItems.@count &gt; 0 AND SUBQUERY ( fileproviderItems, $i, $i.userInfo.drive == YES ).@count == 0</string></dict>
+<dict><key>NSExtensionFileProviderActionIdentifier</key><string>net.meta-thinking.cloud-drive-x.copy</string><key>NSExtensionFileProviderActionName</key><string>Copy to Another Drive…</string><key>NSExtensionFileProviderActionActivationRule</key><string>fileproviderItems.@count &gt; 0 AND SUBQUERY ( fileproviderItems, $i, $i.userInfo.drive == YES ).@count == 0</string></dict>
+</array>
+<key>NSFileProviderDecorations</key><array>
+<dict><key>Identifier</key><string>net.meta-thinking.cloud-drive-x.here</string><key>BadgeImageType</key><string>com.apple.icon-decoration.badge.checkmark</string><key>Category</key><string>Badge</string><key>Label</key><dict><key>NSStringFormat</key><string>On this Mac</string></dict></dict>
+<dict><key>Identifier</key><string>net.meta-thinking.cloud-drive-x.kept</string><key>BadgeImageType</key><string>com.apple.icon-decoration.badge.pinned</string><key>Category</key><string>Badge</string><key>Label</key><dict><key>NSStringFormat</key><string>Always on this Mac</string></dict></dict>
+</array>
+<key>NSExtensionFileProviderDocumentGroup</key><string>8F8J75N967.net.meta-thinking.cdx</string>
+<key>NSExtensionFileProviderSupportsEnumeration</key><true/>
+</dict></dict></plist>
