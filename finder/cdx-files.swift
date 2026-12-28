@@ -17,7 +17,7 @@ func wait<T>(_ f: (@escaping (T) -> Void) -> Void) -> T {
 func check(_ what: String, _ e: Error?) { if let e { stop("\(what): \(e.localizedDescription) [\((e as NSError).domain) \((e as NSError).code)]") } }
 
 let args = Array(CommandLine.arguments.dropFirst())
-guard args.count >= 2 else { stop("usage: cdx-files add|signal|pause|remove|evict|download <account> ...") }
+guard args.count >= 2 else { stop("usage: cdx-files add|signal|pause|remove|evict|download|here <account> ...") }
 
 /// Messages and questions of the right-click menu. Shown from here they carry
 /// the app's name and icon; from a script they would be Script Editor's.
@@ -57,6 +57,18 @@ case "folder":
 default: break
 }
 
+final class Lister: NSObject, NSFileProviderEnumerationObserver {
+    private var items: [NSFileProviderItem] = [], done: (([NSFileProviderItem], Error?) -> Void)?
+    private let source: NSFileProviderEnumerator
+    init(_ s: NSFileProviderEnumerator) { source = s }
+    func run(_ d: @escaping ([NSFileProviderItem], Error?) -> Void) { done = d; source.enumerateItems(for: self, startingAt: NSFileProviderPage(Data())) }
+    func didEnumerate(_ i: [NSFileProviderItemProtocol]) { items += i }
+    func finishEnumerating(upTo p: NSFileProviderPage?) {
+        if let p { source.enumerateItems(for: self, startingAt: p) } else { source.invalidate(); done?(items, nil) }
+    }
+    func finishEnumeratingWithError(_ e: Error) { source.invalidate(); done?([], e) }
+}
+
 let id = NSFileProviderDomainIdentifier(args[1])
 let (domains, listError): ([NSFileProviderDomain], Error?) = wait { d in NSFileProviderManager.getDomainsWithCompletionHandler { d(($0, $1)) } }
 check("list", listError)
@@ -88,6 +100,18 @@ case "signal":
     signal(manager(known))
 case "pause":
     if let known { check("pause", wait { r in manager(known).disconnect(reason: "Stopped. Start it again in Cloud-Drive-X.") { r($0) } }) }
+case "here":
+    // What macOS has on this Mac. It reports changes only, so cdx asks at the start.
+    guard let known else { stop("not in Finder") }
+    let l = Lister(manager(known).enumeratorForMaterializedItems())
+    let (items, e): ([NSFileProviderItem], Error?) = wait { d in l.run { d(($0, $1)) } }
+    check("here", e)
+    for i in items where i.contentType != .folder {
+        // The list also names files that are only partly here; those have no contents on disk yet.
+        let u: URL? = wait { r in manager(known).getUserVisibleURL(for: i.itemIdentifier) { u, _ in r(u) } }
+        var s = stat()
+        if let u, lstat(u.path, &s) == 0, s.st_flags & UInt32(SF_DATALESS) == 0 { print(i.itemIdentifier.rawValue) }
+    }
 case "remove":
     if let known {
         // Changes that never reached the online drive are kept in a folder.

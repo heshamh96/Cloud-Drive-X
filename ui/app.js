@@ -9,8 +9,10 @@ const iconBtn = (icon, text, onclick, cls, extra = {}) => h("button", { class: c
 // A button of only a picture: its words show on hover and are read aloud.
 const small = (icon, text, onclick, label, cls = "") => h("button", { class: `small ${cls}`, type: "button", onclick, title: text, "aria-label": label }, sign(icon));
 // Always in its place. Without a copy on this device there is nothing to free.
+// Asked for but not all here yet. A kept folder shows this on its files only.
+const coming = (e) => e.status === "downloading" || (e.wanted && e.status !== "local") || (e.kept && !e.dir && (e.status === "online" || e.status === "partial"));
 const freeBtn = (e, name, run, stop) => {
-  if (e.status === "downloading") return small("close", "Cancel the download", () => stop(), `Cancel the download of ${name}`);
+  if (coming(e)) return small("close", "Cancel the download", () => stop(), `Cancel the download of ${name}`);
   const why = e.status === "online" ? "Nothing to free up: it is online only" : e.status === "uploading" && !e.dir ? "It can be freed once it is uploaded" : "";
   const b = small("free", why || "Free up space", run, why ? `${name}: ${why}` : `Free up space from ${name}`);
   b.disabled = !!why;
@@ -29,7 +31,7 @@ let shown = "", settings = false, atLogin = false, activity = [], menuOn = false
 const account = () => accounts.find((a) => a.name === current);
 const STATUS = { online: "Online only", partial: "Partly on device", local: "On this device", uploading: "Uploading", downloading: "Downloading", folder: "" };
 // A kept file that is not here yet is on its way, which "online only" hides.
-const whereText = (e, a) => (e.kept && !e.dir && (e.status === "online" || e.status === "partial") ? (a.paused ? "Paused" : "Waiting to download") : STATUS[e.status]);
+const whereText = (e, a) => (coming(e) && e.status !== "downloading" ? (a.paused ? "Paused" : e.dir ? "Downloading" : "Waiting to download") : STATUS[e.status]);
 
 function toast(msg) {
   $("toast").textContent = msg;
@@ -96,6 +98,8 @@ function filesView(a) {
       h("td", { class: "num date" }, new Date(e.modTime).toLocaleDateString()),
       h("td", { class: "act" },
         openBtn(e, a, name, () => act("Opening…", ["open", at], e.dir || e.status === "local" || e.status === "uploading" ? `Opened ${name}` : `${name} opens once it is downloaded`)),
+        coming(e) || e.kept || !["online", "partial"].includes(e.status) ? space()
+          : small("download", "Make available offline", () => act("Starting the download…", ["download", at], a.paused ? `${name} will be downloaded when syncing goes on` : `Downloading ${name}`), `Make ${name} available offline`),
         own ? small("unpin", "Stop keeping on this device", () => act("Updating…", ["unkeep", at], `${name} can be freed again`), `Stop keeping ${name}`)
           : e.kept ? space() : small("pin", "Always keep on this device", () => act("Updating…", ["keep", at], a.paused ? `${name} will be downloaded when syncing goes on` : `${name} will stay on this device`), `Always keep ${name} on this device`),
         freeBtn(e, name, () => act("Freeing up space…", ["free", at], freed), () => act("Cancelling…", ["cancel", at], `${name} is online only`)),
@@ -107,7 +111,7 @@ function filesView(a) {
     h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Where"), h("th", {}, "Size"), h("th", { class: "date" }, "Changed"), h("th", {}, ""))),
     h("tbody", {}, rows)));
 }
-const freed = (r) => `Freed ${size(r.freed)}. The files are still online.` + (r.skipped.length ? ` ${r.skipped.length} in use, left alone.` : "");
+const freed = (r) => (r.freed || r.skipped.length ? `Freed ${size(r.freed)}. The files are still online.` : "Nothing to free: it is online only already.") + (r.skipped.length ? ` ${r.skipped.length} in use now, freed as soon as possible.` : "");
 
 // Copies can take hours, so they run beside everything else.
 const copies = new Set();

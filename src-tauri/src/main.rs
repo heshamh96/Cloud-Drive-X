@@ -18,7 +18,7 @@ static ICON: AtomicBool = AtomicBool::new(false);
 /// Everything the window can do is one of these cdx commands.
 const ALLOWED: &[&str] = &[
     "login", "logout", "status", "ls", "free", "delete", "keep", "unkeep", "link", "mirror", "limit",
-    "autostart", "open", "up", "down", "sync", "copy", "migrate", "cancel", "pause", "resume", "menu", "activity",
+    "autostart", "open", "up", "down", "sync", "copy", "migrate", "cancel", "download", "pause", "resume", "menu", "activity",
 ];
 
 fn engine() -> Result<PathBuf, String> {

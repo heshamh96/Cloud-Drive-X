@@ -51,7 +51,7 @@ final class Item: NSObject, NSFileProviderItem, NSFileProviderItemDecorating {
     var decorations: [NSFileProviderItemDecorationIdentifier]? {
         n.id != "root" && n.full ? [.init(actions + "ondevice")] : nil
     }
-    var userInfo: [AnyHashable: Any]? { ["kept": n.kept, "here": n.here, "drive": n.id == "root"] }
+    var userInfo: [AnyHashable: Any]? { ["kept": n.kept, "here": n.here, "full": n.full, "drive": n.id == "root"] }
     var contentPolicy: NSFileProviderContentPolicy { n.kept ? .downloadEagerlyAndKeepDownloaded : .inherited }
 }
 
@@ -211,7 +211,8 @@ final class Collector: NSObject, NSFileProviderEnumerationObserver {
                     throw error
                 }
             } catch {
-                if let e = error as? CocoaError, [.userCancelled, .fileWriteOutOfSpace].contains(e.code), let m = self.manager, let dir = try? m.temporaryDirectoryURL() {
+                // Whoever stops a download may ask for it again. Only a full disk needs the room at once.
+                if let e = error as? CocoaError, e.code == .fileWriteOutOfSpace, let m = self.manager, let dir = try? m.temporaryDirectoryURL() {
                     let name = SHA256.hash(data: Data(wire(id).utf8)).map { String(format: "%02x", $0) }.joined()
                     try? FileManager.default.removeItem(at: dir.appendingPathComponent(name + ".part"))
                 }
@@ -291,6 +292,7 @@ final class Collector: NSObject, NSFileProviderEnumerationObserver {
 
     func materializedItemsDidChange(completionHandler done: @escaping () -> Void) {
         guard let m = manager else { done(); return }
+        if let dir = try? m.temporaryDirectoryURL() { Part.clean(dir) }
         Collector(m.enumeratorForMaterializedItems()) { items in
             if let items, let d = try? JSONEncoder().encode(items.filter { $0.contentType != .folder }.map { wire($0.itemIdentifier) }) {
                 _ = try? self.drive.call("POST", "/fp/present", data: d)

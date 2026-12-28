@@ -132,7 +132,7 @@ enum Part {
     }
     /// Parts nobody came back for would fill the disk.
     static func clean(_ dir: URL) {
-        let old = Date().addingTimeInterval(-3 * 86400)
+        let old = Date().addingTimeInterval(-86400)
         for u in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         where u.pathExtension == "part" {
             if let d = try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, d < old { try? FileManager.default.removeItem(at: u) }
