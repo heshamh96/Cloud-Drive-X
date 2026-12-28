@@ -25,6 +25,18 @@ let actions = "net.meta-thinking.cloud-drive-x."
 func wire(_ id: ID) -> String { id == .rootContainer ? "root" : id.rawValue }
 func local(_ id: String) -> ID { id == "root" ? .rootContainer : ID(id) }
 
+/// Where Finder moves what is deleted. It is always empty: what goes in is deleted
+/// online, and stays in the trash of the online drive. Without it, deleting in Finder fails.
+final class Trash: NSObject, NSFileProviderItem, NSFileProviderEnumerator {
+    let itemIdentifier = ID.trashContainer, parentItemIdentifier = ID.rootContainer, filename = "Trash", contentType = UTType.folder
+    let capabilities: NSFileProviderItemCapabilities = [.allowsReading, .allowsContentEnumerating, .allowsAddingSubItems]
+    let itemVersion = NSFileProviderItemVersion(contentVersion: Data("1".utf8), metadataVersion: Data("1".utf8))
+    func invalidate() {}
+    func enumerateItems(for o: NSFileProviderEnumerationObserver, startingAt page: NSFileProviderPage) { o.finishEnumerating(upTo: nil) }
+    func enumerateChanges(for o: NSFileProviderChangeObserver, from a: NSFileProviderSyncAnchor) { o.finishEnumeratingChanges(upTo: a, moreComing: false) }
+    func currentSyncAnchor(completionHandler c: @escaping (NSFileProviderSyncAnchor?) -> Void) { c(NSFileProviderSyncAnchor(Data("1".utf8))) }
+}
+
 final class Item: NSObject, NSFileProviderItem, NSFileProviderItemDecorating {
     let n: Node
     init(_ n: Node) { self.n = n }
@@ -183,7 +195,7 @@ final class Collector: NSObject, NSFileProviderEnumerationObserver {
 
     func item(for id: ID, request: NSFileProviderRequest, completionHandler done: @escaping (NSFileProviderItem?, Error?) -> Void) -> Progress {
         job { _, _ in
-            guard id != .trashContainer else { done(nil, NSFileProviderError(.noSuchItem)); return }
+            guard id != .trashContainer else { done(Trash(), nil); return }
             do { done(Item(try self.drive.get(Node.self, "/fp/item", ["id": wire(id)])), nil) } catch { done(nil, translate(error)) }
         }
     }
@@ -251,6 +263,11 @@ final class Collector: NSObject, NSFileProviderEnumerationObserver {
                     completionHandler done: @escaping (NSFileProviderItem?, NSFileProviderItemFields, Bool, Error?) -> Void) -> Progress {
         job { c, p in
             do {
+                if f.contains(.parentItemIdentifier), i.parentItemIdentifier == .trashContainer {
+                    _ = try self.drive.call(c, "POST", "/fp/delete", ["id": wire(i.itemIdentifier), "recursive": "1"])
+                    done(nil, [], false, nil)
+                    return
+                }
                 var q = ["id": wire(i.itemIdentifier)]
                 if f.contains(.filename) { q["name"] = i.filename }
                 if f.contains(.parentItemIdentifier) { q["parent"] = wire(i.parentItemIdentifier) }
@@ -289,7 +306,7 @@ final class Collector: NSObject, NSFileProviderEnumerationObserver {
     }
 
     func enumerator(for id: ID, request: NSFileProviderRequest) throws -> NSFileProviderEnumerator {
-        if id == .trashContainer { throw NSFileProviderError(.noSuchItem) }
+        if id == .trashContainer { return Trash() }
         return Lister(drive, id)
     }
 

@@ -32,6 +32,11 @@ mv "$D/new.txt" "$D/a/renamed.txt"; check "move and rename" 15 'grep -q edited "
 mv "$D/a" "$D/z"; check "rename a folder" 15 'grep -q edited "$C/z/renamed.txt" && [ ! -e "$C/a" ]'
 rm "$D/z/renamed.txt"; check "delete goes online" 15 '[ ! -e "$C/z/renamed.txt" ]'
 rm -r "$D/z"; check "delete a folder" 15 '[ ! -e "$C/z" ]'
+mkdir -p "$C/bin/sub"; echo t1 > "$C/bin/online.txt"; echo t2 > "$C/bin/here.txt"; echo t3 > "$C/bin/sub/in.txt"
+check "files to delete in Finder appear" 20 'grep -q t2 "$D/bin/here.txt" && [ -d "$D/bin/sub" ]'
+for f in here.txt online.txt sub; do
+  osascript -e "tell application \"Finder\" to delete (POSIX file \"$(readlink "$D")/bin/$f\" as alias)" >/dev/null; check "deleting $f in Finder deletes it online" 20 '[ ! -e "$D/bin/$f" ] && [ ! -e "$C/bin/$f" ]'
+done
 head -c 30000000 /dev/urandom > "$BASE/up.bin"; cp "$BASE/up.bin" "$D/up.bin"; check "30 MB upload intact" 30 'cmp "$BASE/up.bin" "$C/up.bin"'
 
 echo online > "$C/docs/added.txt"; ls "$D/docs" >/dev/null; check "file added online appears" 20 'grep -q online "$D/docs/added.txt"'
