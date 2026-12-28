@@ -30,8 +30,8 @@ function ago(time) {
   return u ? words.format(-Math.floor(s / u[1]), u[0]) : "just now";
 }
 
-// One file on its way, or one that arrived. twin: another account has the same provider, so name this one.
-export function transfer(t, a, twin) {
+// One file on its way, or one that arrived. twin: another account has the same provider, so name this one. where: also show its folder.
+export function transfer(t, a, { twin, where } = {}) {
   const name = t.path.split("/").pop(), cloud = PROVIDERS[a.provider] + (twin ? ` (${a.email})` : ""), over = !!t.ended;
   const amount = t.size > 0 ? `${Math.min(100, Math.floor((100 * t.done) / t.size))}%` : size(t.done);
   const whole = !over && t.size > 0 && h("span", { class: "whole" }, ` of ${size(t.size)}`);
@@ -39,6 +39,7 @@ export function transfer(t, a, twin) {
     h("div", {}, h("h3", {}, name),
       h("p", { class: t.error ? "state error" : "state dim" }, logo(a.provider, "tiny"),
         h("span", {}, t.error ? `Not ${DID[t.direction].toLowerCase()} ${cloud}: ${t.error}` : `${(over ? DID : DOING)[t.direction]} ${cloud} · ${over ? ago(t.ended) : amount}`, !t.error && whole)),
+      where && h("p", { class: "state dim path" }, sign("folder"), h("span", {}, [PROVIDERS[a.provider], ...t.path.split("/").slice(0, -1)].join(" › "))),
       !over && t.size > 0 && h("progress", { max: t.size, value: t.done, "aria-label": name })),
     h("span", { class: `way ${t.error ? "bad" : over ? "done" : ""}` }, sign(t.error ? "problem" : over ? "done" : t.direction)));
 }

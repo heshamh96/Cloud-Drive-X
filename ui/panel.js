@@ -12,7 +12,7 @@ function show(accounts) {
   const problem = accounts.find((a) => a.error)?.error;
   $("summary").textContent = [n("up") && `Uploading ${n("up")}`, n("down") && `Downloading ${n("down")}`].filter(Boolean).join(", ")
     || (!accounts.length ? "No account yet" : !accounts.some((a) => a.running) ? "Drives are stopped" : problem ? "Something needs attention" : waiting ? "Syncing" : "Up to date");
-  const rows = (list) => list.map(([t, a]) => transfer(t, a, twin(a)));
+  const rows = (list) => list.map(([t, a]) => transfer(t, a, { twin: twin(a) }));
   $("files").replaceChildren(...[
     problem && h("p", { class: "error" }, problem.split("\n")[0]),
     ...rows(moving), moving.length && waiting ? h("p", { class: "dim" }, `and ${waiting} more waiting`) : null,

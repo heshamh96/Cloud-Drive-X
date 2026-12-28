@@ -147,7 +147,7 @@ function addMirror(a) {
 function activityView(a) {
   const v = activity.find((x) => x.name === a.name);
   if (!v?.running) return h("p", { class: "dim" }, "Start this drive to see what it is doing.");
-  const rows = (list) => list.map((t) => transfer(t, a));
+  const rows = (list) => list.map((t) => transfer(t, a, { where: true }));
   return h("div", {}, v.transfers.length ? rows(v.transfers) : h("p", { class: "dim" }, "Nothing is on its way."), v.waiting ? h("p", { class: "dim" }, `${v.waiting} more waiting`) : "",
     v.recent.length ? h("h3", { class: "past" }, "Recently") : "", rows(v.recent));
 }

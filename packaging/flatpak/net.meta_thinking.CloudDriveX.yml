@@ -15,6 +15,8 @@ finish-args:
   - --talk-name=org.freedesktop.Flatpak
   # The icon in the top bar.
   - --talk-name=org.kde.StatusNotifierWatcher
+# Otherwise some libraries go to lib64, where the next one does not look.
+build-options: {libdir: /app/lib}
 modules:
   - shared-modules/libayatana-appindicator/libayatana-appindicator-gtk3.json
   - name: cloud-drive-x

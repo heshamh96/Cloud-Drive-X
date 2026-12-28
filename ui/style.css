@@ -70,6 +70,9 @@ svg { flex: none; }
 .transfer > div { flex: 1; min-width: 0; }
 .transfer h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .transfer .state { gap: 6px; margin: 0; font-size: 12.5px; }
+.path { overflow-wrap: anywhere; }
+.path .sign { width: 15px; height: 15px; }
+.transfer .path { margin-top: 2px; }
 .transfer progress { width: 100%; height: 4px; margin-top: 7px; display: block; }
 progress { appearance: none; border: 0; border-radius: 3px; background: var(--line); overflow: hidden; }
 progress::-webkit-progress-bar { background: var(--line); }
