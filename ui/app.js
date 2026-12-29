@@ -209,13 +209,14 @@ function activityView(a) {
     hold: (at, on) => act(on ? "Pausing…" : "Going on…", [on ? "pause" : "resume", at], `${t.path.split("/").pop()} ${on ? "is paused" : "goes on"}`) }));
   if (!v?.running) return h("div", {}, moves, h("p", { class: "dim" }, "Start this drive to see what it is doing."), history(rows));
   return h("div", {}, moves, v.transfers.length ? rows(v.transfers) : !moves.length && h("p", { class: "dim" }, "Nothing is on its way."), v.waiting ? h("p", { class: "dim" }, `${v.waiting} more waiting`) : "",
-    history(rows, v.recent));
+    history(rows, v.recent, v.transfers));
 }
 // What was done, by day. The newest come with the report of what happens now.
 const sameDay = (x, y) => new Date(x).toDateString() === new Date(y).toDateString();
-function history(rows, recent = []) {
+function history(rows, recent = [], now = []) {
+  const busy = new Set(now.map((t) => t.direction + t.path)); // paused or still coming, so already in the list above
   const list = new Map([...(past?.name === current ? past.files : []), ...recent].map((t) => [t.direction + t.path, t]));
-  const all = [...list.values()].sort((x, y) => new Date(y.ended) - new Date(x.ended)).slice(0, 300), out = [];
+  const all = [...list.values()].filter((t) => !t.partial || !busy.has(t.direction + t.path)).sort((x, y) => new Date(y.ended) - new Date(x.ended)).slice(0, 300), out = [];
   all.forEach((t, i) => {
     if (!i || !sameDay(t.ended, all[i - 1].ended)) {
       const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
