@@ -13,6 +13,12 @@ addEventListener("load", async () => {
     if (n !== "Pause") document.querySelector("dialog")?.close();
     await sleep(n === "Free up space from b.txt" ? 20 : 450);
   }
+  if (document.getElementById("files")) { // the row of a paused file stays where it is
+    const at = () => [...document.querySelectorAll("main button[aria-label*='a.mp4']")][0]?.getBoundingClientRect().top;
+    const before = at(); await press("Pause the download of a.mp4", 230); await sleep(900);
+    if (at() !== before) bad.push(`the paused file moved from ${before} to ${at()}`);
+    await press("Resume the download of a.mp4", 230); await sleep(450);
+  }
   if (st.paused || !st.running) bad.push("it did not resume or start again");
   const out = document.createElement("pre"); out.id = "result"; out.textContent = bad.length ? `BAD ${bad.join("; ")}` : `GOOD ${PLAN.length}`; document.body.append(out);
   await fetch("/result", { method: "POST", body: out.textContent });

@@ -92,9 +92,23 @@ export const moveText = (up, down) => up && down ? `Uploading ${up}, downloading
 export const cancelDownload = (at) => cdx("cancel", at);
 export const holdDownload = (at, on) => cdx(on ? "pause" : "resume", at);
 const keyOf = (t, a) => `${a.name}|${t.direction}|${t.path}|${t.size}`;
+// A file keeps its place in the list while it is paused, waits or goes on.
+// Otherwise another one would slip under the mouse, and get the next click.
+const places = new Map();
+let next = 0;
+function settle(accounts) {
+  const now = Date.now();
+  for (const a of accounts) {
+    for (const t of a.transfers) places.set(keyOf(t, a), { at: places.get(keyOf(t, a))?.at ?? next++, seen: now });
+    a.transfers.sort((x, y) => places.get(keyOf(x, a)).at - places.get(keyOf(y, a)).at);
+  }
+  for (const [k, p] of places) if (now - p.seen > 60000) places.delete(k); // it may be missing for a moment
+}
+
 // Takes a new report into the bars. What is shown must be built again only if
 // this returns another text than last time.
 export function shape(accounts) {
+  settle(accounts);
   for (const a of accounts) {
     for (const t of a.transfers) if (glides.has(keyOf(t, a))) glide(keyOf(t, a), t.done);
     for (const j of a.moves ?? []) if (glides.has(j.id)) glide(j.id, j.bytesDone);

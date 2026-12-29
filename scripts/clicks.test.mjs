@@ -29,6 +29,6 @@ for (const page of ["index", "panel"]) test(`clicks in ${page}.html`, { skip: !c
   } finally {
     const gone = new Promise((r) => browser.once("exit", r));
     browser.kill(); await gone; server.close(); server.closeAllConnections();
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); } catch { /* Chrome may still write there; it is a temporary folder */ }
   }
 });
