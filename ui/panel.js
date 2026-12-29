@@ -74,4 +74,10 @@ addEventListener("keydown", (e) => {
 const load = () => cdx("activity").then(show, () => {});
 addEventListener("focus", () => { shown = ""; load(); });
 event.listen("activity", (e) => show(e.payload));
+function offer(u) {
+  $("update").hidden = !(u?.available && ["app", "flatpak"].includes(u.how));
+  $("update").replaceChildren(sign("download"), h("span", {}, `Version ${u?.latest} is ready`), h("button", { type: "button", class: "primary", onclick: () => core.invoke("panel", { action: "update" }) }, "Update"));
+}
+event.listen("update", (e) => offer(e.payload));
+core.invoke("look_for_update", { now: false }).then(offer, () => {});
 load();

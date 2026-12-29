@@ -4,7 +4,7 @@
 //! this runs as a second process on X11, beside the app's own window.
 //!
 //! The app writes reports of `cdx activity` to it, one per line. It answers
-//! "ready" once the bar shows the icon, then "open" or "quit".
+//! "ready" once the bar shows the icon, then "open", "update" or "quit".
 use gtk::glib::translate::{from_glib_full, ToGlibPtr};
 use gtk::glib::{self, prelude::*};
 use gtk::{ffi, prelude::*};
@@ -104,11 +104,19 @@ fn focus(win: gtk::ApplicationWindow, tries: u32) {
 }
 
 /// The whole life of the second process.
+/// The app looks for new versions; this process only shows its last answer.
+static UPDATE: std::sync::Mutex<Value> = std::sync::Mutex::new(Value::Null);
+
+#[tauri::command]
+fn look_for_update() -> Value {
+    UPDATE.lock().unwrap().clone()
+}
+
 pub fn main() {
     let mut context = tauri::generate_context!();
     context.config_mut().app.windows.clear();
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![crate::cdx, panel])
+        .invoke_handler(tauri::generate_handler![crate::cdx, panel, look_for_update])
         .setup(|app| {
             WebviewWindowBuilder::new(app, "panel", WebviewUrl::App("panel.html".into()))
                 .title("Cloud-Drive-X activity")
@@ -165,6 +173,11 @@ pub fn main() {
                 let mut shown = "idle";
                 for line in std::io::stdin().lines().map_while(Result::ok) {
                     let Ok(report) = serde_json::from_str::<Value>(&line) else { continue };
+                    if let Some(update) = report.get("update") {
+                        *UPDATE.lock().unwrap() = update.clone();
+                        let _ = app.emit_to("panel", "update", update);
+                        continue;
+                    }
                     let (lines, icon, _) = crate::tray::describe(&report);
                     let changed = icon != shown;
                     shown = icon;

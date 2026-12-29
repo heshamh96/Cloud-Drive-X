@@ -3,6 +3,12 @@
 <plist version="1.0"><dict>
 <!-- Finder puts the app's shown name before each drive: "CDX - name". -->
 <key>LSHasLocalizedDisplayName</key><true/>
+<!-- Shown when macOS asks before the app reads or writes there. -->
+<key>NSDesktopFolderUsageDescription</key><string>So that you can copy files between your drives and your Desktop.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>So that you can copy files between your drives and your Documents.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>So that you can copy files between your drives and your Downloads.</string>
+<key>NSRemovableVolumesUsageDescription</key><string>So that you can copy files between your drives and this disk.</string>
+<key>NSNetworkVolumesUsageDescription</key><string>So that you can copy files between your drives and this network folder.</string>
 <key>UTExportedTypeDeclarations</key><array><dict>
 <key>UTTypeIdentifier</key><string>net.meta-thinking.cloud-drive-x.badge.here</string>
 <key>UTTypeDescription</key><string>On this Mac</string>

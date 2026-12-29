@@ -25,6 +25,6 @@ plutil -replace CFBundleVersion -string "$(date -u +%Y%m%d.%H%M%S)" "$app/Conten
 compile -parse-as-library -application-extension -module-name CdxFiles -framework FileProvider \
   -Xlinker -e -Xlinker _NSExtensionMain CdxFiles.swift Socket.swift -o "$app/Contents/MacOS/CdxFiles"
 sign --entitlements entitlements.plist "$app"
-compile -framework FileProvider cdx-files.swift -o "$out/cdx-files"
+compile -framework FileProvider -framework ServiceManagement cdx-files.swift -o "$out/cdx-files"
 sign -i net.meta-thinking.cloud-drive-x.files-tool --entitlements tool-entitlements.plist "$out/cdx-files"
 echo "built $out"

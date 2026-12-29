@@ -2,6 +2,7 @@
 // inside the app that holds the extension, so cdx runs this one.
 import AppKit
 import FileProvider
+import ServiceManagement
 import UserNotifications
 
 func stop(_ m: String) -> Never { FileHandle.standardError.write(Data((m + "\n").utf8)); exit(1) }
@@ -43,6 +44,16 @@ case "ask":
     a.addButton(withTitle: "Cancel")
     a.addButton(withTitle: args[3]).hasDestructiveAction = true
     if a.runModal() == .alertSecondButtonReturn { print("yes") }
+    exit(0)
+case "login-status": // of a file in LaunchAgents: people can turn it off in System Settings
+    switch SMAppService.statusForLegacyPlist(at: URL(fileURLWithPath: args[1])) {
+    case .requiresApproval: print("blocked")
+    case .enabled: print("on")
+    default: print("unknown")
+    }
+    exit(0)
+case "login-settings":
+    SMAppService.openSystemSettingsLoginItems()
     exit(0)
 case "folder":
     front()

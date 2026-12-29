@@ -8,7 +8,7 @@ Your online files appear as a normal folder such as `cdx-you@gmail.com-Gdrive` a
 
 ## Install
 
-- **Linux:** `flatpak install https://heshamh96.github.io/cdx-cli/Cloud-Drive-X.flatpakref`. Updates arrive with those of your other apps.
+- **Linux:** `flatpak install https://meta-thinking.github.io/flatpak/Cloud-Drive-X.flatpakref`. Updates arrive with those of your other apps.
 - **Mac** (macOS 13 or later): `brew install --cask meta-thinking/tap/cloud-drive-x`, or the `.dmg` from [Releases](https://github.com/heshamh96/Cloud-Drive-X/releases/latest).
 
 Everything the window does goes through [cdx](https://github.com/heshamh96/cdx-cli), the command line tool bundled inside, so both always offer the same actions. A test enforces this.

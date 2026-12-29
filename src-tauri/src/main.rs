@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
 #[cfg(target_os = "linux")]
 mod bar;
@@ -18,7 +18,7 @@ static ICON: AtomicBool = AtomicBool::new(false);
 /// Everything the window can do is one of these cdx commands.
 const ALLOWED: &[&str] = &[
     "login", "logout", "status", "ls", "free", "delete", "keep", "unkeep", "link", "limit", "parallel", "speed",
-    "autostart", "open", "up", "down", "sync", "copy", "migrate", "cancel", "download", "pause", "resume", "menu", "activity",
+    "autostart", "open", "up", "down", "sync", "copy", "migrate", "cancel", "download", "pause", "resume", "menu", "activity", "update",
 ];
 
 fn engine() -> Result<PathBuf, String> {
@@ -119,6 +119,12 @@ fn privacy() -> Result<(), String> {
     browse("https://cdx.meta-thinking.net/privacy.html")
 }
 
+/// What to do when a company only lets an admin approve apps.
+#[tauri::command]
+fn work_help() -> Result<(), String> {
+    browse("https://cdx.meta-thinking.net/work")
+}
+
 fn browse(url: &str) -> Result<(), String> {
     let open = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
     let mut c = Command::new(open).arg(url).spawn().map_err(|e| e.to_string())?;
@@ -158,12 +164,58 @@ static STARTED: std::sync::OnceLock<Option<std::time::SystemTime>> = std::sync::
 /// Whether a newer version was installed while this one runs.
 #[tauri::command]
 fn newer() -> bool {
+    if std::env::var_os("FLATPAK_ID").is_some() {
+        return std::path::Path::new("/app/.updated").exists(); // Flatpak leaves this in the replaced version
+    }
     matches!((built(), STARTED.get()), (Some(now), Some(Some(then))) if now > *then)
 }
 
 #[tauri::command]
 fn restart(app: AppHandle) {
+    // This sandbox only ever sees the version it was started with.
+    if let Ok(id) = std::env::var("FLATPAK_ID") {
+        let next = Command::new("flatpak-spawn")
+            .args(["--host", "sh", "-c", "sleep 2; exec flatpak run \"$0\"", &id])
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+            .spawn();
+        if next.is_ok() {
+            std::thread::sleep(std::time::Duration::from_millis(500)); // until the host has it
+            app.exit(0);
+        }
+        return;
+    }
     app.request_restart();
+}
+
+/// The last answer about new versions, null before the first.
+static UPDATE: Mutex<Value> = Mutex::new(Value::Null);
+
+/// Asks for a new version now. Installing is left to the user.
+#[tauri::command]
+async fn look_for_update(app: AppHandle, now: bool) -> Result<Value, String> {
+    if !now {
+        return Ok(UPDATE.lock().unwrap().clone());
+    }
+    tauri::async_runtime::spawn_blocking(move || check_update(&app)).await.map_err(|e| e.to_string())?
+}
+
+fn check_update(app: &AppHandle) -> Result<Value, String> {
+    let v = run(["update", "--check", "--notify"].map(String::from).to_vec())?;
+    *UPDATE.lock().unwrap() = v.clone();
+    let _ = app.emit("update", &v);
+    #[cfg(target_os = "linux")]
+    tray::tell_update(&v);
+    Ok(v)
+}
+
+/// What is new in the version that is ready.
+#[tauri::command]
+fn news() -> Result<(), String> {
+    let url = UPDATE.lock().unwrap()["news"].as_str().unwrap_or_default().to_string();
+    if !url.starts_with("https://github.com/heshamh96/") {
+        return Err("No news yet".into());
+    }
+    browse(&url)
 }
 
 /// The buttons of the panel under the icon that are not a cdx command.
@@ -172,6 +224,10 @@ fn panel(app: AppHandle, action: String) {
     tray::hide(&app);
     match action.as_str() {
         "open" => show(&app),
+        "update" => {
+            show(&app);
+            let _ = app.emit_to("main", "ask-update", ());
+        }
         "quit" => app.exit(0),
         _ => {}
     }
@@ -191,6 +247,7 @@ fn login_file() -> Result<(PathBuf, String), String> {
   <key>Label</key><string>net.meta-thinking.cloud-drive-x</string>
   <key>ProgramArguments</key><array><string>{exe}</string><string>--hidden</string></array>
   <key>RunAtLoad</key><true/>
+  <key>AssociatedBundleIdentifiers</key><string>net.meta-thinking.cloud-drive-x</string>
 </dict></plist>
 "#)));
     }
@@ -202,9 +259,10 @@ fn login_file() -> Result<(PathBuf, String), String> {
         format!("[Desktop Entry]\nType=Application\nName=Cloud-Drive-X\nExec={start} --hidden\nIcon=net.meta_thinking.CloudDriveX\n")))
 }
 
-/// Reads or changes whether the app opens at login.
+/// Reads or changes whether the app opens at login: "on", "off", or "blocked"
+/// when it was turned off in macOS' own settings.
 #[tauri::command]
-fn at_login(on: Option<bool>) -> Result<bool, String> {
+fn at_login(on: Option<bool>) -> Result<&'static str, String> {
     let (path, body) = login_file()?;
     match on {
         Some(true) => {
@@ -214,7 +272,24 @@ fn at_login(on: Option<bool>) -> Result<bool, String> {
         Some(false) if path.exists() => std::fs::remove_file(&path).map_err(|e| e.to_string())?,
         _ => {}
     }
-    Ok(path.exists())
+    if !path.exists() {
+        return Ok("off");
+    }
+    if cfg!(target_os = "macos") {
+        let out = Command::new(engine()?.with_file_name("cdx-files")).arg("login-status").arg(&path).output();
+        if out.is_ok_and(|o| o.stdout.starts_with(b"blocked")) {
+            return Ok("blocked");
+        }
+    }
+    Ok("on")
+}
+
+/// Opens the page of System Settings that lists what starts at login.
+#[tauri::command]
+fn login_settings() -> Result<(), String> {
+    let mut c = Command::new(engine()?.with_file_name("cdx-files")).args(["login-settings", "."]).spawn().map_err(|e| e.to_string())?;
+    std::thread::spawn(move || c.wait());
+    Ok(())
 }
 
 fn main() {
@@ -228,7 +303,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![cdx, login_again, login_cancel, privacy, at_login, panel, newer, restart])
+        .invoke_handler(tauri::generate_handler![cdx, login_again, login_cancel, privacy, at_login, panel, newer, restart, login_settings, work_help, look_for_update, news])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
             if hidden {
@@ -247,6 +322,14 @@ fn main() {
             std::thread::spawn(|| loop {
                 let _ = run(vec!["up".into(), "--running".into()]);
                 std::thread::sleep(std::time::Duration::from_secs(900));
+            });
+            let app = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(15)); // the network may still be coming up
+                loop {
+                    let wait = if check_update(&app).is_ok() { 6 * 3600 } else { 900 };
+                    std::thread::sleep(std::time::Duration::from_secs(wait));
+                }
             });
             Ok(())
         })

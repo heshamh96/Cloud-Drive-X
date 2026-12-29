@@ -27,7 +27,7 @@ const openBtn = (e, a, name, run) => {
 const space = () => h("span", { class: "space" }); // keeps the buttons of all rows in line
 const meter = (used, total, label) => total > 0 && h("meter", { min: 0, max: total, value: used, high: total * 0.9, "aria-label": label });
 
-let shown = "", settings = false, atLogin = false, activity = [], menuOn = false, needsAddOn = false, accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", pending = "", toastTimer;
+let shown = "", settings = false, atLogin = "off", update = null, activity = [], menuOn = false, needsAddOn = false, accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", pending = "", toastTimer;
 const account = () => accounts.find((a) => a.name === current);
 const STATUS = { online: "Online only", partial: "Partly on device", local: "On this device", uploading: "Uploading", downloading: "Downloading", folder: "" };
 // A kept file that is not here yet is on its way, which "online only" hides.
@@ -203,6 +203,51 @@ async function setup() {
   if (r) menuState(r);
 }
 
+const invoke = (...a) => window.__TAURI__.core.invoke(...a);
+// New versions. Nothing is installed before the user says so.
+const offered = () => update?.available && ["app", "flatpak"].includes(update.how);
+function gotUpdate(u) {
+  update = u;
+  showNewer();
+  if (settings && !$("dialog").open) render();
+}
+async function lookNow() {
+  pending = "Looking for a new version…"; render();
+  try {
+    gotUpdate(await invoke("look_for_update", { now: true }));
+    if (!update.available) toast(`Version ${update.current} is the newest`);
+  } catch (e) { toast(String(e)); }
+  pending = ""; dismissed = ""; showNewer(); render();
+}
+let restartOnly = false, updating = false, dismissed = "";
+async function installUpdate() {
+  if (updating || !offered()) return;
+  if (copies.size) return toast(`Wait until ${[...copies].join(", ")} is copied. The update would stop it.`);
+  updating = true; showNewer(); render();
+  try {
+    await cdx("update");
+    await invoke("restart");
+  } catch (e) {
+    updating = false; showNewer(); render();
+    toast(String(e));
+  }
+}
+function showNewer() {
+  const bar = $("newer"), go = (text, run) => h("button", { type: "button", class: "primary", onclick: run }, text);
+  bar.hidden = !updating && !restartOnly && !(offered() && dismissed !== update.latest);
+  if (bar.hidden) return bar.replaceChildren();
+  const kids = updating ? [h("div", { class: "wait", "aria-hidden": "true" }), h("span", {}, h("b", {}, `Updating to version ${update.latest}…`), " This app opens again by itself.")]
+    : restartOnly ? [sign("download"), h("span", {}, h("b", {}, "A new version was installed."), " Restart the app to use it."), go("Restart", () => invoke("restart"))]
+    : [sign("download"), h("span", {}, h("b", {}, `Version ${update.latest} is ready.`), " Your drives keep working while it installs."),
+      btn("What's new", () => invoke("news").catch((e) => toast(String(e))), "quiet"), go("Update", installUpdate),
+      small("close", "Not now", () => { dismissed = update.latest; showNewer(); }, "Hide this until the app starts again")];
+  // The same words again must not take the focus away or be read aloud again.
+  const now = kids[1].textContent;
+  if (bar.dataset.now === now && bar.children.length) return;
+  bar.dataset.now = now;
+  bar.replaceChildren(...kids);
+}
+
 const row = (i, t, d, c) => h("div", { class: "row" }, typeof i === "string" ? sign(i) : i, h("div", {}, h("h3", {}, t), h("p", { class: "dim" }, d)), c);
 const check = (label, on, change) => {
   const c = h("input", { type: "checkbox", "aria-label": label, disabled: !!pending, onchange: (e) => change(e.target.checked) });
@@ -232,6 +277,7 @@ function settingsView(a) {
     row("power", "Start this drive at login", "It appears without opening this app.",
       check("Start this drive at login", a.autostart, (on) => act("Saving…", ["autostart", a.name, on ? "on" : "off"], on ? "Starts when you log in" : "No longer starts at login"))),
     row("folder", "Folder", a.mountpoint, btn("Open", () => act("Opening…", ["open", a.name], "Opened"), "", { disabled: !a.running })),
+    a.provider === "onedrive" && !a.full && row("shared", "Folders shared with you", "This account opens only your own files. Allow more to also open folders that others shared with you, if your company permits it.", btn("Allow…", () => signIn("onedrive", [], a))),
     row("leave", "Sign out", "Removes the drive from this device. Your online files are not changed.", btn("Sign out", () => signOut(a), "bad")));
 }
 
@@ -241,7 +287,7 @@ function appSettings() {
   const start = async (on) => {
     pending = "Saving…"; render();
     try {
-      atLogin = await window.__TAURI__.core.invoke("at_login", { on });
+      atLogin = await invoke("at_login", { on });
       for (const a of accounts) if (a.autostart !== on) await cdx("autostart", a.name, on ? "on" : "off");
       toast(on ? "Starts when you log in" : "No longer starts at login");
     } catch (x) { toast(String(x)); }
@@ -249,7 +295,9 @@ function appSettings() {
   };
   return h("div", {},
     h("div", { class: "bar" }, h("div", { class: "grow" }, h("h2", {}, "Settings"), pending ? h("p", { class: "dim" }, pending) : "")),
-    row("power", "Start at login", "Your drives and the icon in the bar come up by themselves.", check("Start at login", atLogin && accounts.every((a) => a.autostart), start)),
+    row("power", "Start at login", "Your drives and the icon in the bar come up by themselves.", check("Start at login", atLogin !== "off" && accounts.every((a) => a.autostart), start)),
+    atLogin === "blocked" && h("div", { class: "notice" }, sign("problem"), h("span", {}, "Your Mac blocks this. In System Settings, under Login Items & Extensions, turn on Cloud-Drive-X."),
+      btn("Open System Settings", () => invoke("login_settings").catch((e) => toast(String(e))), "primary")),
     row("menu", "Right-click actions", "Free up space, keep, share, copy and delete from your file manager.",
       check("Right-click actions", menuOn, async (on) => { const r = await act("Saving…", ["menu", on ? "on" : "off"], "Right-click actions updated"); if (r) menuState(r); })),
     needsAddOn && row("menu", "Markers in Files", "Ubuntu and other GNOME systems need a small add-on to show which files are online. Your system asks for your password, then Files restarts.", iconBtn("down", "Install", setup, "primary", { disabled: !!pending })),
@@ -261,6 +309,9 @@ function appSettings() {
     accounts.length > 0 && h("h3", { class: "past" }, "Space on this device"),
     accounts.length > 0 && h("p", { class: "dim" }, `The most each drive may use here${free ? `. This device has ${size(free)} free` : ""}. Above the limit, files that are safely online and that you used least go back to online only.`),
     accounts.map((a) => row(logo(a.provider), PROVIDERS[a.provider], `${a.email}${a.running ? `, using ${size(a.live.localUsed)}` : ""}`, limit(a))),
+    h("h3", { class: "past" }, "Updates"),
+    row("download", update?.current ? `Version ${update.current}` : "This app", update?.how === "brew" ? "Installed with Homebrew, which also updates it." : offered() ? `Version ${update.latest} is ready.` : "It looks for a new version by itself and asks before it installs one.",
+      update?.how === "brew" ? space() : offered() ? btn(updating ? "Updating…" : "Update", installUpdate, "primary", { disabled: updating }) : btn("Check for updates", lookNow, "", { disabled: !!pending })),
     h("h3", { class: "past" }, "Privacy"), privacy());
 }
 const BIN = { google: "the trash in Google Drive", onedrive: "the recycle bin in OneDrive" };
@@ -297,19 +348,27 @@ function login() {
 
 // Only the newest sign-in may change the dialog; closing it ends the wait.
 let signing = 0;
-async function signIn(kind, extra = []) {
+async function signIn(kind, extra = [], again = null) {
   const me = ++signing, service = PROVIDERS[kind], live = () => me === signing;
   const step = (title, text, ...rest) => {
     modal(h("div", { class: "step" }, logo(kind, "big"), h("h2", {}, title), h("p", { class: "dim", role: "status" }, text)), ...rest);
     $("dialog").onclose = () => { signing++; $("dialog").onclose = null; window.__TAURI__.core.invoke("login_cancel"); };
   };
   const wait = () => h("div", { class: "wait", "aria-hidden": "true" });
+  // Where a company lets only an admin allow full access, Microsoft's page is a dead end.
+  const less = kind === "onedrive" && !again && !extra.includes("--limited");
+  const limited = () => btn("Continue with my own files only", () => signIn(kind, [...extra, "--limited"]), "wide");
+  const help = () => btn("Get it approved", () => invoke("work_help").catch((e) => toast(String(e))));
+  const blocked = "Does Microsoft still say that an admin must approve? Then your company or school allows no new apps by itself. Its admin can approve Cloud-Drive-X once, for everyone. The page has a ready link to send.";
   step("Continue in your browser", `Sign in to ${service} in the page that just opened. This window continues by itself.`, wait(),
+    less && h("div", { class: "aside" }, h("p", { class: "dim" }, "Does Microsoft say that an admin must approve? You can go on with less access: everything works, except folders that others shared with you."), limited()),
+    kind === "onedrive" && !less && h("div", { class: "aside" }, h("p", { class: "dim" }, blocked), help()),
     h("div", { class: "bar end" }, btn("Open the page again", () => window.__TAURI__.core.invoke("login_again").catch((e) => toast(String(e)))), btn("Cancel", close)));
   let a;
   try {
-    a = await cdx("login", kind, ...extra);
+    a = await cdx("login", kind, ...extra, ...(again ? ["--again", again.name] : []));
     if (!live()) return refresh();
+    if (again) { close(); toast("Folders shared with you can open now"); return refresh(); }
     current = a.name; dir = ""; entries = null;
     step("Setting up your drive", `Signed in as ${a.email}.`, wait());
     await cdx("up", a.name);
@@ -321,8 +380,11 @@ async function signIn(kind, extra = []) {
   } catch (e) {
     if (!live()) return;
     if (a) await refresh();
-    step(a ? "Your drive didn't start" : "Sign-in didn't finish", plain(String(e), service),
-      h("div", { class: "bar end" }, btn("Close", close), btn("Try again", a ? () => { close(); act("Starting…", ["up", a.name], "Drive started"); } : () => signIn(kind, extra), "primary")));
+    const no = /denied|declined|consent|AADSTS(65|90)/i.test(String(e));
+    step(a ? "Your drive didn't start" : "Sign-in didn't finish", again && no ? "Your company or you did not allow it. The drive keeps working with your own files." : plain(String(e), service),
+      less && !a && no && h("div", { class: "aside" }, h("p", { class: "dim" }, "You can also go on with less access: everything works, except folders that others shared with you."), limited()),
+      kind === "onedrive" && !less && !a && no && h("div", { class: "aside" }, h("p", { class: "dim" }, blocked), help()),
+      h("div", { class: "bar end" }, btn("Close", close), btn("Try again", a ? () => { close(); act("Starting…", ["up", a.name], "Drive started"); } : () => signIn(kind, extra, again), "primary")));
   }
 }
 // What went wrong, for someone who has never seen a terminal.
@@ -421,7 +483,7 @@ $("add").onclick = login;
 $("settings").prepend(sign("settings"));
 $("settings").onclick = () => { settings = true; render(); refresh(); };
 cdx("menu", "status").then(menuState, () => {});
-window.__TAURI__.core.invoke("at_login", { on: null }).then((v) => { atLogin = v; render(); }, () => {});
+invoke("at_login", { on: null }).then((v) => { atLogin = v; render(); }, () => {});
 refresh();
 setInterval(() => { if (!pending && !document.hidden && !$("dialog").open) refresh(); }, 5000);
 // Reports come several times a second while files move. The page is built again
@@ -438,7 +500,11 @@ window.__TAURI__.event.listen("activity", ({ payload }) => {
   shown = now;
   if (!pending && !$("dialog").open) render();
 });
-const newer = async () => { $("newer").hidden = !(await window.__TAURI__.core.invoke("newer")); };
-$("newer").onclick = () => window.__TAURI__.core.invoke("restart");
+const newer = async () => { restartOnly = await invoke("newer"); showNewer(); };
 newer();
 setInterval(newer, 10000);
+invoke("look_for_update", { now: false }).then((u) => u && gotUpdate(u), () => {});
+window.__TAURI__.event.listen("update", ({ payload }) => gotUpdate(payload));
+window.__TAURI__.event.listen("ask-update", installUpdate);
+// Coming back from System Settings.
+addEventListener("focus", () => invoke("at_login", { on: null }).then((v) => { if (v !== atLogin) { atLogin = v; render(); } }, () => {}));

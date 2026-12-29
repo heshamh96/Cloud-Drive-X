@@ -317,6 +317,14 @@ pub fn start(app: &AppHandle, done: impl FnOnce(&AppHandle, bool) + Send + 'stat
     }
 }
 
+/// Tells the panel's process about a new version.
+#[cfg(target_os = "linux")]
+pub fn tell_update(update: &Value) {
+    if let Some(to) = REPORTS.lock().unwrap().as_ref() {
+        let _ = to.send(serde_json::json!({ "update": update }));
+    }
+}
+
 /// The app's end of the second process in bar.rs.
 #[cfg(target_os = "linux")]
 mod side {
@@ -342,9 +350,14 @@ mod side {
                             match word.as_str() {
                                 "ready" => drop(told.send(true)),
                                 "quit" => app.exit(0),
-                                "open" => {
-                                    let handle = app.clone();
-                                    let _ = app.run_on_main_thread(move || crate::show(&handle));
+                                "open" | "update" => {
+                                    let (handle, ask) = (app.clone(), word == "update");
+                                    let _ = app.run_on_main_thread(move || {
+                                        crate::show(&handle);
+                                        if ask {
+                                            let _ = handle.emit_to("main", "ask-update", ());
+                                        }
+                                    });
                                 }
                                 _ => {}
                             }
@@ -353,6 +366,10 @@ mod side {
                 };
                 // A new listener per process: the old one ends with its pipe.
                 let (give, reports) = mpsc::channel::<Value>();
+                let known = crate::UPDATE.lock().unwrap().clone();
+                if !known.is_null() {
+                    let _ = give.send(serde_json::json!({ "update": known }));
+                }
                 *REPORTS.lock().unwrap() = Some(give);
                 std::thread::spawn(move || {
                     for r in reports {
