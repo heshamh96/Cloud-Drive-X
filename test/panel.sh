@@ -7,7 +7,7 @@ Xvfb :7 -screen 0 1280x800x24 >/dev/null 2>&1 & sleep 1; openbox >/dev/null 2>&1
 xmessage -geometry 200x100+100+300 other >/dev/null 2>&1 & # openbox gives no focus on an empty desktop
 sleep 1; $B/cdx login local --name d --root /tmp/cloud | head -1
 $B/cloud-drive-x --hidden >$O/app.log 2>&1 & A=$!
-n() { pgrep -fc 'cloud-drive-x --panel'; }
+n() { pgrep -fc "^$B/cloud-drive-x --panel"; }
 for i in $(seq 80); do sleep .5; I=$(xdotool search --class stalonetray 2>/dev/null | head -1); T=$(xwininfo -root -tree | grep -E '"(cloud-drive-x|Cloud-Drive-X)".*(22x22|24x24)' | head -1); [ -n "$T" ] && break; done
 echo "icon: $T"; echo "panel processes: $(n)"
 vis() { xdotool search --onlyvisible --name "$1" 2>/dev/null | head -1; }
@@ -22,7 +22,7 @@ X=914; Y=54
 click
 xdotool mousemove 150 330 click 1; sleep 1; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok a click elsewhere closes" || no "stays open after a click elsewhere"
 click; xdotool mousemove $((X+180)) $((Y+415)) click 1; sleep 2; W=$(vis '^Cloud-Drive-X$'); [ -n "$W" ] && echo "ok Open app" || no "Open app"; import -window root $O/panel2.png
-pkill -f 'cloud-drive-x --panel'; sleep 1; for i in $(seq 20); do [ "$(n)" = 1 ] && break; sleep .5; done; [ "$(n)" = 1 ] && echo "ok comes back after a crash" || no "gone after a crash"
+pkill -f "^$B/cloud-drive-x --panel"; sleep 1; for i in $(seq 20); do [ "$(n)" = 1 ] && break; sleep .5; done; [ "$(n)" = 1 ] && echo "ok comes back after a crash" || no "gone after a crash"
 for i in $(seq 30); do xwininfo -root -tree | grep -qE '"(cloud-drive-x|Cloud-Drive-X)".*(22x22|24x24)' && break; sleep .5; done; sleep 1
 click; import -window root $O/panel3.png; xdotool mousemove $((X+337)) $((Y+24)) click 1; sleep .8; import -window root $O/panel4.png; xdotool key Up; sleep .3; xdotool key Return; sleep 2 # Quit is last in the menu
 kill -0 $A 2>/dev/null && no "Quit" || echo "ok Quit"; [ "$(n)" = 0 ] && echo "ok nothing left" || no "left running"; grep -v 'libEGL\|MESA\|dconf' $O/app.log | tail -5
