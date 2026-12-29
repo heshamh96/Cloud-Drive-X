@@ -161,7 +161,6 @@ export function move(j, buttons) {
     h("div", {}, h("h3", {}, `${what}  →  ${[drives.get(to[0]) ?? to[0], to[1]].filter(Boolean).join(" › ")}`), line), buttons),
     !over && bar,
     j.message && h("p", { class: j.state === "paused" ? "error" : "dim" }, j.message),
-    j.kept > 0 && h("p", { class: "dim" }, `${j.kept} originals were kept, because they changed or their copy could not be checked.`),
     j.unchecked > 0 && h("p", { class: "dim" }, `${j.unchecked} files arrived in full, but the cloud gave no checksum to compare.`),
     problems.length > 0 && h("details", {}, h("summary", {}, `${j.failed} did not arrive`), h("ul", {}, problems.map((p) => h("li", {}, `${p.path}: ${p.error}`)))));
   glide(j.id, over ? j.bytes : j.bytesDone, painter(e, (done, speed) => {

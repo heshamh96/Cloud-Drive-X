@@ -169,26 +169,23 @@ function copyTo(at, name, isDir) {
   const input = h("input", { placeholder: "Documents/Work" });
   const folder = h("label", {}, "Folder", input, h("small", {}, "Created if it does not exist. Leave empty for the top of the drive."));
   const over = h("input", { type: "checkbox", "aria-label": "Replace different files with the same name" });
-  const gone = h("input", { type: "checkbox", "aria-label": "Delete the originals after their copies were checked" });
   // Between two drives, a move in the background is the better way for a folder.
   const way = (value, title, text) => h("label", { class: "choice" }, h("input", { type: "radio", name: "way", value, onchange: fit }), h("span", {}, h("b", {}, title), h("small", {}, text)));
   const ways = h("fieldset", { "aria-label": "How" },
     way("migrate", "In the background", "Best for large folders. Goes straight from drive to drive without filling this device, and continues after a break or a restart."),
     way("copy", "Right now", "Best for a few files. Keep this app open until it is finished."));
   ways.querySelector(`[value=${isDir ? "migrate" : "copy"}]`).checked = true;
-  const drop = h("div", { class: "bar" }, gone, h("span", {}, "Delete the originals after their copies were checked"));
   const chosen = () => ways.querySelector(":checked").value;
   const moves = () => where.value !== HERE && where.value !== current && chosen() === "migrate";
   function fit() {
     folder.hidden = where.value === HERE;
     ways.hidden = where.value === HERE || where.value === current;
-    drop.hidden = !moves();
   }
   where.onchange = fit;
   fit();
-  modal(h("h2", {}, `Copy ${name}`), h("label", {}, "Copy to", where), folder, ways, drop,
+  modal(h("h2", {}, `Copy ${name}`), h("label", {}, "Copy to", where), folder, ways,
     h("div", { class: "bar" }, over, h("span", {}, "Replace different files with the same name")),
-    h("small", {}, "Google Docs, Sheets and Slides become Office files."),
+    h("small", {}, "The originals stay. Google Docs, Sheets and Slides become Office files."),
     actions("Copy", async () => {
       const into = where.value === HERE ? await pickFolder() : `${where.value}:${input.value.trim()}`;
       if (!into) return false;
@@ -196,7 +193,6 @@ function copyTo(at, name, isDir) {
       if (isDir) args.push("--recursive");
       if (over.checked) args.push("--overwrite");
       if (moves()) {
-        if (gone.checked) args.push("--delete-source", "--yes");
         await cdx(...args);
         settings = false; tab = "activity";
         return;
