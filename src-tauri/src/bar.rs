@@ -28,6 +28,9 @@ pub fn spawn() -> Option<Child> {
     Command::new(std::env::current_exe().ok()?)
         .arg("--panel")
         .env("GDK_BACKEND", "x11")
+        // Draw the same way on every graphics card. This must be known before the page
+        // loads: changed later, WebKit draws nothing at all in some desktops.
+        .env("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -148,18 +151,8 @@ pub fn main() {
                 .skip_taskbar(true)
                 .visible(false)
                 .build()?;
-            // A see-through window that is drawn without the graphics card shows only
-            // the parts that changed last, or nothing. Whether the card is used depends
-            // on the driver. So the panel is solid, with its corners cut off, and drawn
-            // the same way everywhere.
-            if let Some(w) = app.get_webview_window("panel") {
-                w.with_webview(|v| {
-                    use webkit2gtk::{HardwareAccelerationPolicy, SettingsExt, WebViewExt};
-                    if let Some(s) = WebViewExt::settings(&v.inner()) {
-                        s.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
-                    }
-                })?;
-            }
+            // A see-through window shows only the parts that changed last on some
+            // graphics cards. So the panel is solid, with its corners cut off.
             if let Some(win) = app.get_webview_window("panel").and_then(|w| w.gtk_window().ok()) {
                 win.connect_realize(round);
                 win.connect_size_allocate(|w, _| round(w));
