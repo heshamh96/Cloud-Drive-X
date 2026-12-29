@@ -202,14 +202,20 @@ final class Collector: NSObject, NSFileProviderEnumerationObserver {
         }
     }
 
+    /// Where a file is collected. All drives share the folder, and a file that is
+    /// shared between two accounts has the same ID in both.
+    private func part(_ m: NSFileProviderManager, _ id: ID) throws -> URL {
+        let name = SHA256.hash(data: Data((drive.name + "/" + wire(id)).utf8)).map { String(format: "%02x", $0) }.joined()
+        return try m.temporaryDirectoryURL().appendingPathComponent(name + ".part")
+    }
+
     func fetchContents(for id: ID, version: NSFileProviderItemVersion?, request: NSFileProviderRequest,
                        completionHandler done: @escaping (URL?, NSFileProviderItem?, Error?) -> Void) -> Progress {
         job { c, p in
             do {
                 guard let m = self.manager else { throw NSFileProviderError(.providerNotFound) }
                 // The same place each time, so that a download goes on where it broke off.
-                let name = SHA256.hash(data: Data(wire(id).utf8)).map { String(format: "%02x", $0) }.joined()
-                let part = try m.temporaryDirectoryURL().appendingPathComponent(name + ".part")
+                let part = try self.part(m, id)
                 guard Self.busy.begin(part.path) else { throw NSFileProviderError(.serverUnreachable) }
                 defer { Self.busy.end(part.path) }
                 do {
@@ -237,9 +243,8 @@ final class Collector: NSObject, NSFileProviderEnumerationObserver {
                 }
             } catch {
                 // Whoever stops a download may ask for it again. Only a full disk needs the room at once.
-                if let e = error as? CocoaError, e.code == .fileWriteOutOfSpace, let m = self.manager, let dir = try? m.temporaryDirectoryURL() {
-                    let name = SHA256.hash(data: Data(wire(id).utf8)).map { String(format: "%02x", $0) }.joined()
-                    try? FileManager.default.removeItem(at: dir.appendingPathComponent(name + ".part"))
+                if let e = error as? CocoaError, e.code == .fileWriteOutOfSpace, let m = self.manager, let part = try? self.part(m, id) {
+                    try? FileManager.default.removeItem(at: part)
                 }
                 done(nil, nil, translate(error))
             }
