@@ -19,6 +19,13 @@ On macOS 13 or later, drives appear in Finder under *Locations*, as `CDX - you@g
 
 An icon in the menu bar (macOS) or top bar (Linux) shows how many files are uploading or downloading. Click it to see each file, its progress and which cloud it goes to or comes from, and what finished last. Closing the window leaves the icon; quit from there to end the app. The drives keep running either way. *Settings* can show the icon at login. GNOME needs the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/), which Ubuntu includes.
 
+## Downloads, history and trash
+
+- A download that breaks off goes on by itself where it was, after the internet is back, after a restart and after a crash. Each finished file is compared with the one online, and a damaged one is downloaded again.
+- Every running download has a pause button, which turns into a play button. Another file takes its place meanwhile.
+- *Activity* keeps the last 3 days. *Settings* can change that, up to 30 days.
+- *Trash* lists deleted files and restores them. Google Drive shows its whole trash, a personal OneDrive what was deleted with this app on this device. Microsoft lets no app restore files in work and school accounts, so a button opens its recycle bin.
+
 ## Build
 
 Clone with `--recurse-submodules` to build the Flatpak. Needs Rust, Go and Node, with [cdx-cli](https://github.com/heshamh96/cdx-cli) checked out next to this folder (or set `CDX_SRC`).
