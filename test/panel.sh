@@ -14,6 +14,9 @@ vis() { xdotool search --onlyvisible --name "$1" 2>/dev/null | head -1; }
 click() { xdotool mousemove 1249 15 click ${1:-1}; sleep ${2:-1.5}; }
 click; P=$(vis 'Cloud-Drive-X activity'); [ -n "$P" ] && echo "ok opens $(xdotool getwindowgeometry $P | tail -2 | tr '\n' ' ')" || no "no panel"
 import -window root $O/panel1.png
+# The window can be open and still show nothing, so look at the picture itself.
+drawn() { local g; eval "$(xdotool getwindowgeometry --shell "$(vis 'Cloud-Drive-X activity')")"; g=$(convert "$1" -crop 360x460+$X+$Y +repage -fuzz 2% -fill black +opaque '#fafafa' -fill white -opaque '#fafafa' -format '%[fx:int(100*mean)]' info:); [ "${g:-0}" -ge 60 ] && echo "ok $2 is drawn ($g% background)" || no "$2 is not drawn: $g% background"; }
+drawn $O/panel1.png "the panel"; sleep 3; import -window root $O/panel1b.png; drawn $O/panel1b.png "the panel after some changes"
 click 1 .8; [ -z "$(vis 'Cloud-Drive-X activity')" ] && echo "ok second click closes" || no "still open"
 click 3; [ -n "$(vis 'Cloud-Drive-X activity')" ] && echo "ok right click opens" || no "right click"
 click 1 .8; click

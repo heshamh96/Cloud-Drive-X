@@ -17,6 +17,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Windo
 const WIDTH: i32 = 360;
 const HEIGHT: i32 = 460;
 const GAP: i32 = 6;
+const RADIUS: i32 = 14; // as in panel.css
 
 /// The icon, made once and kept until the process ends.
 static ICON: AtomicPtr<ffi::GtkStatusIcon> = AtomicPtr::new(std::ptr::null_mut());
@@ -55,6 +56,25 @@ fn draw(name: &str) {
 
 fn hint(words: &str) {
     unsafe { ffi::gtk_status_icon_set_tooltip_text(ICON.load(Ordering::Relaxed), format!("Cloud-Drive-X: {words}").to_glib_none().0) };
+}
+
+/// How much of each line at the edge the round corners take away.
+fn inset(y: i32, height: i32) -> i32 {
+    let up = (RADIUS - y).max(RADIUS - (height - 1 - y)).max(0) as f64;
+    let r = RADIUS as f64;
+    (r - (r * r - up * up).sqrt()).round() as i32
+}
+
+/// Cuts the corners off the panel's window.
+fn round(win: &gtk::ApplicationWindow) {
+    let Some(shape) = win.window() else { return };
+    let (w, h) = (shape.width(), shape.height());
+    let region = gtk::cairo::Region::create();
+    for y in 0..h {
+        let cut = inset(y, h);
+        let _ = region.union_rectangle(&gtk::cairo::RectangleInt::new(cut, y, w - 2 * cut, 1));
+    }
+    shape.shape_combine_region(Some(&region), 0, 0);
 }
 
 /// Where the panel goes: under the icon, or above it if the bar is at the bottom.
@@ -123,15 +143,15 @@ pub fn main() {
                 .inner_size(WIDTH as f64, HEIGHT as f64)
                 .resizable(false)
                 .decorations(false)
-                .transparent(true)
                 .always_on_top(true)
                 .visible_on_all_workspaces(true)
                 .skip_taskbar(true)
                 .visible(false)
                 .build()?;
-            // With some graphics drivers, a see-through window drawn by the graphics
-            // card shows only the parts that changed last. Drawn without it, the
-            // panel is always one whole picture.
+            // A see-through window that is drawn without the graphics card shows only
+            // the parts that changed last, or nothing. Whether the card is used depends
+            // on the driver. So the panel is solid, with its corners cut off, and drawn
+            // the same way everywhere.
             if let Some(w) = app.get_webview_window("panel") {
                 w.with_webview(|v| {
                     use webkit2gtk::{HardwareAccelerationPolicy, SettingsExt, WebViewExt};
@@ -141,6 +161,9 @@ pub fn main() {
                 })?;
             }
             if let Some(win) = app.get_webview_window("panel").and_then(|w| w.gtk_window().ok()) {
+                win.connect_realize(round);
+                win.connect_size_allocate(|w, _| round(w));
+                round(&win);
                 let app = app.handle().clone();
                 win.connect_key_press_event(move |_, key| {
                     if key.keyval() == gtk::gdk::keys::constants::Escape {
@@ -228,6 +251,12 @@ pub fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn round_corners() {
+        assert_eq!((inset(0, HEIGHT), inset(HEIGHT - 1, HEIGHT)), (14, 14));
+        assert_eq!((inset(RADIUS, HEIGHT), inset(HEIGHT / 2, HEIGHT)), (0, 0));
+    }
 
     #[test]
     fn stays_on_screen() {
