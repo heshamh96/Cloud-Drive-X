@@ -99,10 +99,10 @@ export function transfer(t, a, { twin, where, cancel } = {}) {
   const e = h("div", { class: "transfer", title: t.path }, picture(name, false),
     h("div", {}, h("h3", {}, name),
       h("p", { class: t.error ? "state error" : "state dim" }, logo(a.provider, "tiny"),
-        h("span", {}, t.error ? `Not ${DID[t.direction].toLowerCase()} ${cloud}: ${t.error}` : over ? `${t.direction === "up" ? "Uploaded" : "Downloaded"}${twin ? ` · ${a.email}` : ""} · ${ago(t.ended)}` : words)),
+        h("span", {}, t.error ? `Not ${DID[t.direction].toLowerCase()} ${cloud}: ${t.error}` : over ? `${t.partial ? `Partly downloaded, ${size(t.done)} of ${size(t.size)}` : t.direction === "up" ? "Uploaded" : "Downloaded"}${twin ? ` · ${a.email}` : ""} · ${ago(t.ended)}` : words)),
       where && h("p", { class: "state dim path" }, sign("folder"), h("span", {}, [PROVIDERS[a.provider], ...t.path.split("/").slice(0, -1)].join(" › "))),
       bar, !over && !t.error && h("p", { class: "count dim" }, amount, speedNow)),
-    h("span", { class: `way ${t.error ? "bad" : over ? "done" : ""}` }, sign(t.error ? "problem" : over ? "done" : t.paused ? "pause" : t.direction)),
+    h("span", { class: `way ${t.error ? "bad" : over && !t.partial ? "done" : ""}` }, sign(t.error ? "problem" : over && !t.partial ? "done" : t.paused ? "pause" : t.direction)),
     !over && t.cancelable && cancel && h("button", { type: "button", class: "small stop", title: "Cancel the download", "aria-label": `Cancel the download of ${name}`,
       onclick: (ev) => { ev.currentTarget.disabled = true; cancel(`${a.name}:${t.path}`); } }, sign("close")));
   if (t.paused) count(t.done);

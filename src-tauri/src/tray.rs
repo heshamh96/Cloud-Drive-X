@@ -120,6 +120,7 @@ pub fn describe(report: &Value) -> (Vec<Line>, &'static str, usize) {
         lines.push(line());
         for (t, provider) in recent.iter().take(RECENT) {
             let what = match (text(t, "error").is_empty(), text(t, "direction")) {
+                (true, _) if t["partial"] == true => "– Partly downloaded ",
                 (true, "up") => "✓ Uploaded ",
                 (true, _) => "✓ Downloaded ",
                 (false, "up") => "! Could not upload ",
