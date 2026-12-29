@@ -388,7 +388,7 @@ mod side {
             }
             let _ = told.send(false);
         });
-        let shown = ready.recv_timeout(Duration::from_secs(8)).unwrap_or(false);
+        let shown = ready.recv_timeout(Duration::from_secs(20)).unwrap_or(false); // a slow computer needs its time
         if shown {
             watch(&main, move |report| {
                 if let Some(to) = REPORTS.lock().unwrap().as_ref() {

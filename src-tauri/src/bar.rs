@@ -129,6 +129,17 @@ pub fn main() {
                 .skip_taskbar(true)
                 .visible(false)
                 .build()?;
+            // With some graphics drivers, a see-through window drawn by the graphics
+            // card shows only the parts that changed last. Drawn without it, the
+            // panel is always one whole picture.
+            if let Some(w) = app.get_webview_window("panel") {
+                w.with_webview(|v| {
+                    use webkit2gtk::{HardwareAccelerationPolicy, SettingsExt, WebViewExt};
+                    if let Some(s) = WebViewExt::settings(&v.inner()) {
+                        s.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
+                    }
+                })?;
+            }
             if let Some(win) = app.get_webview_window("panel").and_then(|w| w.gtk_window().ok()) {
                 let app = app.handle().clone();
                 win.connect_key_press_event(move |_, key| {
