@@ -23,6 +23,7 @@
         "PlugIns/CdxFiles.appex": "finder/CdxFiles.appex",
         "MacOS/cdx-files": "finder/cdx-files",
         "Resources/OnDevice.icns": "../finder/OnDevice.icns",
+        "Resources/PartlyOnDevice.icns": "../finder/PartlyOnDevice.icns",
         "Resources/en.lproj/InfoPlist.strings": "../finder/InfoPlist.strings"
       }
     }

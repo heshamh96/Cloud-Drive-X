@@ -42,6 +42,8 @@ const SIGNS = {
 // The same markers as in the file manager.
 const MARKS = {
   online: line(`<path class="cloud" d="M7 18a4.3 4.3 0 0 1-.3-8.6 5.8 5.8 0 0 1 11.2-.4A4.6 4.6 0 0 1 17.5 18z"/>`),
+  downloading: line(`<path class="coming" d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>`),
+  partial: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" fill="none" stroke="#22a559" stroke-width="1.9"/><path d="m8 12.2 2.800 2.800 5.300-5.600" fill="none" stroke="#22a559" stroke-width="2.100" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   local: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#22a559"/><path d="m7.5 12.3 3 3 6-6.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 };
 
@@ -76,5 +78,5 @@ function draw(source, cls) {
 }
 export const logo = (provider, cls = "") => draw(LOGOS[provider] ?? LOGOS.local, `logo ${cls}`);
 export const sign = (name) => draw(SIGNS[name], "sign");
-export const mark = (status) => draw(MARKS[status === "local" || status === "uploading" ? "local" : "online"], "mark");
+export const mark = (status) => draw(MARKS[status === "uploading" ? "local" : status] ?? MARKS.online, "mark");
 export const picture = (name, dir) => draw(dir ? FOLDER : KINDS[KIND_OF.get(name.split(".").pop().toLowerCase()) ?? "file"][0], "picture");

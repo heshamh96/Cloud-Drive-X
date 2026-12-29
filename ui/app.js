@@ -97,7 +97,7 @@ function filesView(a) {
     const at = `${a.name}:${e.path}`, name = e.path.split("/").pop(), own = a.kept.includes(e.path);
     return h("tr", {},
       h("td", {}, h("div", { class: "file" }, picture(name, e.dir), e.dir ? h("button", { class: "name", onclick: () => go(e.path) }, name) : h("span", {}, name))),
-      h("td", {}, h("div", { class: "where" }, mark(e.status), h("span", {}, whereText(e, a)), e.kept && h("span", { class: "kept", title: "Always kept on this device" }, sign("pin")))),
+      h("td", {}, h("div", { class: "where" }, mark(coming(e) && !a.paused ? "downloading" : e.status), h("span", {}, whereText(e, a)), e.kept && h("span", { class: "kept", title: "Always kept on this device" }, sign("pin")))),
       h("td", { class: "num" }, e.dir && !(e.size >= 0) ? h("span", { class: "dim", title: "Adding up what is inside" }, "…") : size(e.size)),
       h("td", { class: "num date" }, new Date(e.modTime).toLocaleDateString()),
       h("td", { class: "act" },

@@ -14,5 +14,10 @@
 <key>UTTypeDescription</key><string>On this Mac</string>
 <key>UTTypeConformsTo</key><array><string>com.apple.icon-decoration.badge</string></array>
 <key>UTTypeIcons</key><dict><key>UTTypeIconFile</key><string>OnDevice.icns</string></dict>
+</dict><dict>
+<key>UTTypeIdentifier</key><string>net.meta-thinking.cloud-drive-x.badge.partly</string>
+<key>UTTypeDescription</key><string>Partly on this Mac</string>
+<key>UTTypeConformsTo</key><array><string>com.apple.icon-decoration.badge</string></array>
+<key>UTTypeIcons</key><dict><key>UTTypeIconFile</key><string>PartlyOnDevice.icns</string></dict>
 </dict></array>
 </dict></plist>

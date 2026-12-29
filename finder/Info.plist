@@ -24,6 +24,7 @@
 </array>
 <key>NSFileProviderDecorations</key><array>
 <dict><key>Identifier</key><string>net.meta-thinking.cloud-drive-x.ondevice</string><key>BadgeImageType</key><string>net.meta-thinking.cloud-drive-x.badge.here</string><key>Category</key><string>Badge</string><key>Label</key><dict><key>NSStringFormat</key><string>On this Mac</string></dict></dict>
+<dict><key>Identifier</key><string>net.meta-thinking.cloud-drive-x.partly</string><key>BadgeImageType</key><string>net.meta-thinking.cloud-drive-x.badge.partly</string><key>Category</key><string>Badge</string><key>Label</key><dict><key>NSStringFormat</key><string>Partly on this Mac</string></dict></dict>
 </array>
 <key>NSExtensionFileProviderDocumentGroup</key><string>8F8J75N967.net.meta-thinking.cdx</string>
 <key>NSExtensionFileProviderSupportsEnumeration</key><true/>

@@ -9,6 +9,7 @@ typealias ID = NSFileProviderItemIdentifier
 struct Node: Decodable {
     let id, parent, name, ver: String
     let dir, kept, here, full: Bool
+    let part: Bool? // missing from an older cdx that still runs
     let size, seq: Int64
     let mod: String
 }
@@ -57,11 +58,12 @@ final class Item: NSObject, NSFileProviderItem, NSFileProviderItemDecorating {
         return c
     }
     var itemVersion: NSFileProviderItemVersion {
-        NSFileProviderItemVersion(contentVersion: Data(n.ver.utf8), metadataVersion: Data("\(n.seq).\(n.full).2".utf8))
+        NSFileProviderItemVersion(contentVersion: Data(n.ver.utf8), metadataVersion: Data("\(n.seq).\(n.full).\(n.part ?? false).3".utf8))
     }
-    // One mark for everything on this Mac. The rest gets Apple's own cloud.
+    // A check for what is all on this Mac, a hollow one for a folder that is partly.
+    // The rest gets Apple's own cloud.
     var decorations: [NSFileProviderItemDecorationIdentifier]? {
-        n.id != "root" && n.full ? [.init(actions + "ondevice")] : nil
+        n.id == "root" ? nil : n.full ? [.init(actions + "ondevice")] : n.part == true ? [.init(actions + "partly")] : nil
     }
     var userInfo: [AnyHashable: Any]? { ["kept": n.kept, "here": n.here, "full": n.full, "drive": n.id == "root"] }
     var contentPolicy: NSFileProviderContentPolicy { n.kept ? .downloadEagerlyAndKeepDownloaded : .inherited }
