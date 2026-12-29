@@ -1,4 +1,4 @@
-import { cdx, h, cancelDownload, move, pause, pausedText, PAUSES, PROVIDERS, remember, resume, shape, transfer } from "./common.js";
+import { moveText, cdx, h, cancelDownload, move, pause, pausedText, PAUSES, PROVIDERS, remember, resume, shape, transfer } from "./common.js";
 import { logo, sign } from "./icons.js";
 
 const { core, event } = window.__TAURI__, $ = (id) => document.getElementById(id);
@@ -23,7 +23,7 @@ function show(accounts) {
     : held.map((a) => `${twin(a) ? a.name : PROVIDERS[a.provider]}: ${pausedText(a)}`).join(". ")), h("button", { type: "button", class: "primary", onclick: () => change(() => resume()) }, "Resume"));
   const offline = running.some((a) => a.offline && !a.paused);
   const problem = accounts.find((a) => a.error)?.error;
-  $("summary").textContent = [n("up") && `Uploading ${n("up")}`, n("down") && `Downloading ${n("down")}`].filter(Boolean).join(", ")
+  $("summary").textContent = moveText(n("up"), n("down"))
     || (!accounts.length ? "No account yet" : !accounts.some((a) => a.running) ? "Drives are stopped" : every ? "Paused" : offline ? (waiting ? `No internet, ${waiting} waiting` : "No internet") : problem ? "Something needs attention" : waiting ? "Syncing" : "Up to date");
   const rows = (list) => list.map(([t, a]) => transfer(t, a, { twin: twin(a), cancel: (at) => change(() => cancelDownload(at)) }));
   $("files").replaceChildren(...[

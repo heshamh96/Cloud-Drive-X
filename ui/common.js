@@ -68,6 +68,9 @@ const painter = (el, fn) => {
   return Object.assign(fn, { alive: () => (used ||= el.isConnected) ? el.isConnected : true });
 };
 
+// What is on its way, in a few words. "" if nothing is.
+const files = (n) => `${n} file${n > 1 ? "s" : ""}`;
+export const moveText = (up, down) => up && down ? `Uploading ${up}, downloading ${files(down)}` : up ? `Uploading ${files(up)}` : down ? `Downloading ${files(down)}` : "";
 export const cancelDownload = (at) => cdx("cancel", at);
 const keyOf = (t, a) => `${a.name}|${t.direction}|${t.path}|${t.size}`;
 // Takes a new report into the bars. What is shown must be built again only if

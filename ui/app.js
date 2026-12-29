@@ -1,4 +1,4 @@
-import { cdx, h, move, pause, pausedText, PAUSES, PROVIDERS, remember, resume, shape, size, transfer } from "./common.js";
+import { moveText, cdx, h, move, pause, pausedText, PAUSES, PROVIDERS, remember, resume, shape, size, transfer } from "./common.js";
 import { logo, mark, picture, sign } from "./icons.js";
 
 const pickFolder = () => window.__TAURI__.dialog.open({ directory: true, title: "Choose an empty folder" });
@@ -96,9 +96,9 @@ function filesView(a) {
   const rows = entries.map((e) => {
     const at = `${a.name}:${e.path}`, name = e.path.split("/").pop(), own = a.kept.includes(e.path);
     return h("tr", {},
-      h("td", {}, h("div", { class: "file" }, picture(name, e.dir), e.dir ? h("button", { class: "name", onclick: () => go(e.path) }, name) : h("span", {}, name))),
-      h("td", {}, h("div", { class: "where" }, mark(coming(e) && !a.paused ? "downloading" : e.status), h("span", {}, whereText(e, a)), e.kept && h("span", { class: "kept", title: "Always kept on this device" }, sign("pin")))),
-      h("td", { class: "num" }, e.dir && !(e.size >= 0) ? h("span", { class: "dim", title: "Adding up what is inside" }, "…") : size(e.size)),
+      h("td", {}, h("div", { class: "file" }, picture(name, e.dir), e.dir ? h("button", { class: "name", title: name, onclick: () => go(e.path) }, name) : h("span", { class: "cut", title: name }, name))),
+      h("td", {}, h("div", { class: "where", title: whereText(e, a) }, mark(coming(e) && !a.paused ? "downloading" : e.status), h("span", { class: "words" }, whereText(e, a)), e.kept && h("span", { class: "kept", title: "Always kept on this device" }, sign("pin")))),
+      h("td", { class: "num size" }, e.dir && !(e.size >= 0) ? h("span", { class: "dim", title: "Adding up what is inside" }, "…") : size(e.size)),
       h("td", { class: "num date" }, new Date(e.modTime).toLocaleDateString()),
       h("td", { class: "act" },
         openBtn(e, a, name, () => act("Opening…", ["open", at], e.dir || e.status === "local" || e.status === "uploading" ? `Opened ${name}` : `${name} opens once it is downloaded`)),
@@ -112,7 +112,7 @@ function filesView(a) {
         small("trash", "Delete from this device and the cloud", () => remove(a, at, name, e.dir), `Delete ${name}`, "bad")));
   });
   return h("div", {}, crumbs, h("table", {},
-    h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Where"), h("th", {}, "Size"), h("th", { class: "date" }, "Changed"), h("th", {}, ""))),
+    h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Where"), h("th", { class: "size" }, "Size"), h("th", { class: "date" }, "Changed"), h("th", {}, ""))),
     h("tbody", {}, rows)));
 }
 const freed = (r) => (r.freed || r.skipped.length ? `Freed ${size(r.freed)}. The files are still online.` : "Nothing to free: it is online only already.") + (r.skipped.length ? ` ${r.skipped.length} in use now, freed as soon as possible.` : "");
@@ -435,7 +435,7 @@ function pauseMenu(a) {
 function stateText(a) {
   if (!a.running) return "Stopped";
   const live = activity.find((x) => x.name === a.name)?.transfers ?? [], n = (d) => live.filter((t) => t.direction === d && !t.paused).length;
-  const moving = [n("up") && `Uploading ${n("up")}`, n("down") && `Downloading ${n("down")}`].filter(Boolean).join(", ");
+  const moving = moveText(n("up"), n("down"));
   if (moving) return moving;
   if (a.paused) return a.live.uploading ? `${pausedText(a)}, ${a.live.uploading} waiting` : pausedText(a);
   if (a.live.offline) return a.live.uploading ? `No internet, ${a.live.uploading} waiting` : "No internet";
@@ -446,8 +446,8 @@ function render() {
   // Rebuilding would close an open menu under the user's cursor.
   if (document.activeElement?.tagName === "SELECT" && !pending && $("main").contains(document.activeElement)) return;
   $("accounts").replaceChildren(...accounts.map((a) => h("button", { class: "account", "aria-current": String(!settings && a.name === current), onclick: () => { current = a.name; go(""); } },
-    logo(a.provider), h("span", {}, PROVIDERS[a.provider], h("small", {}, a.email), h("small", {}, stateText(a)),
-      a.running && meter(a.live.cloudUsed, a.live.cloudTotal, `Space used in ${PROVIDERS[a.provider]}`)))));
+    logo(a.provider), h("span", {}, PROVIDERS[a.provider], h("small", { title: a.email }, a.email), h("small", {}, stateText(a)),
+      a.running && a.live.cloudTotal > 0 && meter(a.live.cloudUsed, a.live.cloudTotal, `Space used in ${PROVIDERS[a.provider]}`)))));
   $("settings").setAttribute("aria-current", String(settings));
   if (settings) return $("main").replaceChildren(appSettings());
   const a = account();
@@ -461,13 +461,13 @@ function render() {
   const l = a.live;
   $("main").replaceChildren(
     h("div", { class: "bar top" }, logo(a.provider, "big"),
-      h("div", { class: "grow" }, h("h2", {}, a.mountpoint.split("/").pop()),
-        h("p", { class: "dim" }, pending || (a.running ? `${stateText(a)}. ${size(l.localUsed)} on this device${l.cloudTotal > 0 ? `, ${size(l.cloudUsed)} of ${size(l.cloudTotal)} used online` : ""}.` : "Stopped"))),
-      a.running && iconBtn("folder", "Open folder", () => act("Opening…", ["open", a.name], "Opened"), "primary"),
+      h("div", { class: "grow" }, h("h2", {}, PROVIDERS[a.provider]), h("p", { class: "dim cut", title: a.email }, a.email)),
+      a.running && iconBtn("folder", "Open folder", () => act("Opening…", ["open", a.name], "Opened"), "primary", { title: a.mountpoint.split("/").pop() }),
       a.running && !a.paused && small("sync", "Check for changes now", () => act("Checking…", ["sync", a.name], "Checking for changes"), "Check now"),
       a.running && !a.paused && iconBtn("pause", "Pause", () => pauseMenu(a)),
       a.running ? iconBtn("stop", "Stop", () => act("Finishing uploads and stopping…", ["down", a.name], "Drive stopped"), "", { disabled: !!pending })
         : iconBtn("play", "Start", () => act("Starting…", ["up", a.name], "Drive started"), "primary", { disabled: !!pending })),
+    h("p", { class: "dim now", role: "status" }, pending || [stateText(a), a.running && l.localUsed > 0 && `${size(l.localUsed)} on this device`, a.running && l.cloudTotal > 0 && `${size(l.cloudUsed)} of ${size(l.cloudTotal)} used online`].filter(Boolean).join("  ·  ")),
     a.running && a.paused ? h("div", { class: "notice" }, sign("pause"), h("span", {}, `${pausedText(a)}. Changes stay on this device and are sent afterwards. Online only files open again when you resume.`),
       h("button", { type: "button", class: "primary", onclick: () => setPause(() => resume(a.name), "Syncing goes on") }, "Resume")) : "",
     a.running && !a.paused && l.offline ? h("div", { class: "notice" }, sign("offline"), h("span", {}, "No internet connection. Keep working: your changes stay on this device and are sent by themselves when it is back.")) : "",
