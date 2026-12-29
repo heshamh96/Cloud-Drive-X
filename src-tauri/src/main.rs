@@ -18,7 +18,7 @@ static ICON: AtomicBool = AtomicBool::new(false);
 /// Everything the window can do is one of these cdx commands.
 const ALLOWED: &[&str] = &[
     "login", "logout", "status", "ls", "free", "delete", "keep", "unkeep", "link", "limit", "parallel", "speed",
-    "autostart", "open", "up", "down", "sync", "copy", "migrate", "cancel", "download", "pause", "resume", "menu", "activity", "update",
+    "autostart", "open", "up", "down", "sync", "copy", "migrate", "cancel", "download", "pause", "resume", "menu", "activity", "update", "history", "trash",
 ];
 
 fn engine() -> Result<PathBuf, String> {
@@ -218,6 +218,16 @@ fn news() -> Result<(), String> {
     browse(&url)
 }
 
+/// The trash on the website of a cloud. The address comes from cdx.
+#[tauri::command]
+fn open_trash(url: String) -> Result<(), String> {
+    let host = url.strip_prefix("https://").and_then(|u| u.split('/').next()).unwrap_or_default();
+    if !["drive.google.com", "onedrive.live.com", "www.office.com"].contains(&host) && !(host.ends_with(".sharepoint.com") && !host.contains('@')) {
+        return Err("This address is not known".into());
+    }
+    browse(&url)
+}
+
 /// The buttons of the panel under the icon that are not a cdx command.
 #[tauri::command]
 fn panel(app: AppHandle, action: String) {
@@ -303,7 +313,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![cdx, login_again, login_cancel, privacy, at_login, panel, newer, restart, login_settings, work_help, look_for_update, news])
+        .invoke_handler(tauri::generate_handler![cdx, login_again, login_cancel, privacy, at_login, panel, newer, restart, login_settings, work_help, look_for_update, news, open_trash])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
             if hidden {

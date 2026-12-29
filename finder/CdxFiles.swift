@@ -213,8 +213,16 @@ final class Collector: NSObject, NSFileProviderEnumerationObserver {
                 guard Self.busy.begin(part.path) else { throw NSFileProviderError(.serverUnreachable) }
                 defer { Self.busy.end(part.path) }
                 do {
-                    let ask = ["id": wire(id), "auto": request.isSystemRequest ? "1" : "0"].merging(Part.query(part)) { a, _ in a }
-                    let r = try self.drive.call(c, "GET", "/fp/contents", ask, save: part, progress: p)
+                    var r = Reply(), before: String?
+                    while true {
+                        let ask = ["id": wire(id), "auto": request.isSystemRequest ? "1" : "0"].merging(Part.query(part)) { a, _ in a }
+                        r = try self.drive.call(c, "GET", "/fp/contents", ask, save: part, progress: p)
+                        // A damaged file comes again. If the same arrives twice, that is
+                        // what the cloud has, and its checksum is wrong.
+                        guard let sum = r.headers["x-sum"], let own = try Part.differs(part, from: sum), own != before else { break }
+                        before = own
+                        try FileManager.default.removeItem(at: part)
+                    }
                     guard let h = r.headers["x-item"], let d = Data(base64Encoded: h) else { throw SocketError.broken }
                     let item = Item(try self.decode(Node.self, d))
                     let to = part.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)

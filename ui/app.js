@@ -1,4 +1,4 @@
-import { moveText, cdx, h, move, pause, pausedText, PAUSES, PROVIDERS, remember, resume, shape, size, transfer } from "./common.js";
+import { moveText, cdx, h, holdDownload, move, pause, pausedText, PAUSES, PROVIDERS, remember, resume, shape, size, transfer } from "./common.js";
 import { logo, mark, picture, sign } from "./icons.js";
 
 const pickFolder = () => window.__TAURI__.dialog.open({ directory: true, title: "Choose an empty folder" });
@@ -63,7 +63,10 @@ async function refresh() {
     remember(activity);
     remember([{ moves: stoppedMoves }]);
     shown = shape(activity);
-    if (settings) traffic = Object.assign({}, ...await Promise.all([cdx("parallel"), cdx("speed")]));
+    if (settings) {
+      traffic = Object.assign({}, ...await Promise.all([cdx("parallel"), cdx("speed")]));
+      days = (await cdx("history"))[0]?.days ?? days;
+    }
   } catch (e) {
     toast(String(e));
   }
@@ -81,8 +84,19 @@ async function list() {
     clearTimeout(sizing); // folders whose size the drive is still finding out
     if (got?.some((e) => e.dir && e.size < 0)) sizing = setTimeout(() => { if (!pending && !document.hidden) list(); }, 1200);
   }
+  if (a && tab === "activity") {
+    try { const [v] = await cdx("history", a.name); if (a.name === current) past = v; } catch { past = null; }
+  }
+  if (a?.running && tab === "trash" && (!bin || bin.name !== a.name || Date.now() - binAt > 30000)) {
+    binAt = Date.now();
+    let got = null, err = "";
+    try { [got] = await cdx("trash", a.name); } catch (e) { err = String(e); }
+    if (a.name !== current) return;
+    bin = got ?? { name: a.name, items: [], error: err };
+  }
   render();
 }
+let past = null, bin = null, binAt = 0;
 function go(path) { settings = false; dir = path; entries = null; render(); list(); }
 
 function filesView(a) {
@@ -186,15 +200,50 @@ function movesOf(a) {
       j.state === "done" ? act1("done", "Clear from the list", "cancel", "Cleared") : small("trash", "End this move", end, "End this move", "bad")));
   });
 }
-let stoppedMoves = [], traffic = { parallel: 3, down: 0, up: 0 };
+let days = 3, stoppedMoves = [], traffic = { parallel: 3, down: 0, up: 0 };
 
 function activityView(a) {
   const v = activity.find((x) => x.name === a.name);
   const moves = movesOf(a);
-  if (!v?.running) return h("div", {}, moves, h("p", { class: "dim" }, "Start this drive to see what it is doing."));
-  const rows = (list) => list.map((t) => transfer(t, a, { where: true, cancel: (at) => act("Cancelling…", ["cancel", at], `${t.path.split("/").pop()} is online only`) }));
+  const rows = (list) => list.map((t) => transfer(t, a, { where: true, cancel: (at) => act("Cancelling…", ["cancel", at], `${t.path.split("/").pop()} is online only`),
+    hold: (at, on) => act(on ? "Pausing…" : "Going on…", [on ? "pause" : "resume", at], `${t.path.split("/").pop()} ${on ? "is paused" : "goes on"}`) }));
+  if (!v?.running) return h("div", {}, moves, h("p", { class: "dim" }, "Start this drive to see what it is doing."), history(rows));
   return h("div", {}, moves, v.transfers.length ? rows(v.transfers) : !moves.length && h("p", { class: "dim" }, "Nothing is on its way."), v.waiting ? h("p", { class: "dim" }, `${v.waiting} more waiting`) : "",
-    v.recent.length ? h("h3", { class: "past" }, "Recently") : "", rows(v.recent));
+    history(rows, v.recent));
+}
+// What was done, by day. The newest come with the report of what happens now.
+const sameDay = (x, y) => new Date(x).toDateString() === new Date(y).toDateString();
+function history(rows, recent = []) {
+  const list = new Map([...(past?.name === current ? past.files : []), ...recent].map((t) => [t.direction + t.path, t]));
+  const all = [...list.values()].sort((x, y) => new Date(y.ended) - new Date(x.ended)).slice(0, 300), out = [];
+  all.forEach((t, i) => {
+    if (!i || !sameDay(t.ended, all[i - 1].ended)) {
+      const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+      out.push(h("h3", { class: "past" }, sameDay(t.ended, new Date()) ? "Today" : sameDay(t.ended, yesterday) ? "Yesterday" : new Date(t.ended).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })));
+    }
+    out.push(rows([t]));
+  });
+  return out.flat();
+}
+
+// Deleted files, as far as the cloud lets an app see them.
+function trashView(a) {
+  if (!a.running) return h("p", { class: "dim" }, "Start this drive to see its trash.");
+  if (bin?.name !== a.name) return h("p", { class: "dim" }, "Loading the trash…");
+  const web = bin.web && btn(a.provider === "google" ? "Open in Google Drive" : "Open the recycle bin", () => invoke("open_trash", { url: bin.web }).catch((e) => toast(String(e))));
+  const note = bin.error || (!bin.restores ? "Microsoft lets no app restore files in work and school accounts. You can restore them in the recycle bin on its website."
+    : !bin.all ? "These were deleted from this drive on this device. Files deleted elsewhere are in the recycle bin on the website." : "Restored files go back to where they were. Google deletes them for good after 30 days.");
+  const back = async (t) => { await act(`Restoring ${t.name}…`, ["trash", "restore", `${a.name}:${t.id}`], `${t.name} is back in ${t.folder || PROVIDERS[a.provider]}`); binAt = 0; list(); };
+  return h("div", {}, h("div", { class: "bar" }, h("p", { class: bin.error ? "error grow" : "dim grow" }, note), web),
+    bin.items.length ? h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Was in"), h("th", { class: "size" }, "Size"), h("th", { class: "date" }, "Deleted"), h("th", {}, ""))),
+      h("tbody", {}, bin.items.slice(0, 500).map((t) => h("tr", {},
+        h("td", {}, h("div", { class: "file" }, picture(t.name, t.dir), h("span", { class: "cut", title: t.name }, t.name))),
+        h("td", {}, h("span", { class: "words", title: t.folder }, t.folder || PROVIDERS[a.provider])),
+        h("td", { class: "num size" }, size(t.size)),
+        h("td", { class: "num date" }, t.deleted ? new Date(t.deleted).toLocaleDateString() : "–"),
+        h("td", { class: "act" }, bin.restores && h("button", { type: "button", class: "restore", disabled: !!pending, "aria-label": `Restore ${t.name}`, onclick: () => back(t) }, sign("restore"), "Restore"))))))
+      : !bin.error && bin.restores && h("p", { class: "dim" }, "Nothing was deleted lately."));
 }
 
 function menuState(r) { menuOn = r.menu; needsAddOn = !!r.setup; render(); }
@@ -306,6 +355,10 @@ function appSettings() {
     row("sync", "Files at the same time", "How many files download at once. A file you open yourself never waits for the others.", atOnce()),
     row("down", "Download speed", "The most syncing may use, so your other apps stay fast.", speedLimit("down", "Download speed limit")),
     row("up", "Upload speed", "The most syncing may use to send your changes.", speedLimit("up", "Upload speed limit")),
+    accounts.length > 0 && h("h3", { class: "past" }, "Activity"),
+    accounts.length > 0 && row("clock", "Keep the history for", "How long finished uploads and downloads stay in the Activity tab.",
+      h("select", { "aria-label": "Keep the history for", disabled: !!pending, onchange: (e) => act("Saving…", ["history", "--days", e.target.value], "Saved") },
+        [...new Set([1, 2, 3, 7, 14, 30, days])].sort((x, y) => x - y).map((n) => h("option", { value: n, selected: n === days }, n === 1 ? "1 day" : `${n} days`)))),
     accounts.length > 0 && h("h3", { class: "past" }, "Space on this device"),
     accounts.length > 0 && h("p", { class: "dim" }, `The most each drive may use here${free ? `. This device has ${size(free)} free` : ""}. Above the limit, files that are safely online and that you used least go back to online only.`),
     accounts.map((a) => row(logo(a.provider), PROVIDERS[a.provider], `${a.email}${a.running ? `, using ${size(a.live.localUsed)}` : ""}`, limit(a))),
@@ -317,9 +370,9 @@ function appSettings() {
 const BIN = { google: "the trash in Google Drive", onedrive: "the recycle bin in OneDrive" };
 function remove(a, at, name, dir) {
   const cloud = PROVIDERS[a.provider];
-  modal(h("h2", {}, `Delete ${name}?`), h("p", {}, `This deletes ${dir ? "the folder and everything in it" : "the file"} from this device and from ${cloud}. You can restore it from ${BIN[a.provider] ?? "the trash online"}.`),
+  modal(h("h2", {}, `Delete ${name}?`), h("p", {}, `This deletes ${dir ? "the folder and everything in it" : "the file"} from this device and from ${cloud}. You can restore it in the Trash tab, or from ${BIN[a.provider] ?? "the trash online"}.`),
     h("p", { class: "dim" }, "To only remove the copy on this device, use Free up space."),
-    actions("Delete", async () => { await cdx("delete", "--yes", at); toast(`${name} was deleted`); }, "Deleting…", "danger"));
+    actions("Delete", async () => { await cdx("delete", "--yes", at); binAt = 0; toast(`${name} was deleted`); }, "Deleting…", "danger"));
 }
 function signOut(a) {
   modal(h("h2", {}, `Sign out of ${a.email}?`), h("p", {}, "The drive disappears from this device. Your online files are not changed."),
@@ -434,7 +487,7 @@ function pauseMenu(a) {
 }
 function stateText(a) {
   if (!a.running) return "Stopped";
-  const live = activity.find((x) => x.name === a.name)?.transfers ?? [], n = (d) => live.filter((t) => t.direction === d && !t.paused).length;
+  const live = activity.find((x) => x.name === a.name)?.transfers ?? [], n = (d) => live.filter((t) => t.direction === d && !t.paused && !t.waiting).length;
   const moving = moveText(n("up"), n("down"));
   if (moving) return moving;
   if (a.paused) return a.live.uploading ? `${pausedText(a)}, ${a.live.uploading} waiting` : pausedText(a);
@@ -445,7 +498,7 @@ function stateText(a) {
 function render() {
   // Rebuilding would close an open menu under the user's cursor.
   if (document.activeElement?.tagName === "SELECT" && !pending && $("main").contains(document.activeElement)) return;
-  $("accounts").replaceChildren(...accounts.map((a) => h("button", { class: "account", "aria-current": String(!settings && a.name === current), onclick: () => { current = a.name; go(""); } },
+  $("accounts").replaceChildren(...accounts.map((a) => h("button", { class: "account", "aria-current": String(!settings && a.name === current), onclick: () => { current = a.name; binAt = 0; go(""); } },
     logo(a.provider), h("span", {}, PROVIDERS[a.provider], h("small", { title: a.email }, a.email), h("small", {}, stateText(a)),
       a.running && a.live.cloudTotal > 0 && meter(a.live.cloudUsed, a.live.cloudTotal, `Space used in ${PROVIDERS[a.provider]}`)))));
   $("settings").setAttribute("aria-current", String(settings));
@@ -457,7 +510,7 @@ function render() {
       services((k) => signIn(k)), privacy()));
     return;
   }
-  const views = { files: ["Files", filesView, "folder"], activity: ["Activity", activityView, "activity"], settings: ["Settings", settingsView, "settings"] };
+  const views = { files: ["Files", filesView, "folder"], activity: ["Activity", activityView, "activity"], trash: ["Trash", trashView, "trash"], settings: ["Settings", settingsView, "settings"] };
   const l = a.live;
   $("main").replaceChildren(
     h("div", { class: "bar top" }, logo(a.provider, "big"),

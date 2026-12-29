@@ -72,6 +72,7 @@ const painter = (el, fn) => {
 const files = (n) => `${n} file${n > 1 ? "s" : ""}`;
 export const moveText = (up, down) => up && down ? `Uploading ${up}, downloading ${files(down)}` : up ? `Uploading ${files(up)}` : down ? `Downloading ${files(down)}` : "";
 export const cancelDownload = (at) => cdx("cancel", at);
+export const holdDownload = (at, on) => cdx(on ? "pause" : "resume", at);
 const keyOf = (t, a) => `${a.name}|${t.direction}|${t.path}|${t.size}`;
 // Takes a new report into the bars. What is shown must be built again only if
 // this returns another text than last time.
@@ -90,22 +91,24 @@ function left(seconds) {
 }
 
 // One file on its way, or one that arrived. twin: another account has the same provider, so name this one. where: also show its folder.
-// cancel: ends this download.
-export function transfer(t, a, { twin, where, cancel } = {}) {
+// cancel: ends this download. hold: pauses it, or goes on with it.
+export function transfer(t, a, { twin, where, cancel, hold } = {}) {
   const name = t.path.split("/").pop(), cloud = PROVIDERS[a.provider] + (twin ? ` (${a.email})` : ""), over = !!t.ended;
-  const amount = h("span", {}), speedNow = h("span", {}), words = t.paused ? "Paused" : `${(over ? DID : DOING)[t.direction]} ${cloud}`;
+  const amount = h("span", {}), speedNow = h("span", {}), words = t.paused ? "Paused" : t.waiting ? "Waiting, goes on by itself" : `${(over ? DID : DOING)[t.direction]} ${cloud}`;
   const count = (done) => (amount.textContent = t.size > 0 ? `${size(Math.min(done, t.size))} of ${size(t.size)}` : size(done));
-  const bar = !over && t.size > 0 && h("progress", { max: t.size, value: t.done, "aria-label": name, class: t.paused ? "still" : "" });
+  const bar = !over && t.size > 0 && h("progress", { max: t.size, value: t.done, "aria-label": name, class: t.paused || t.waiting ? "still" : "" });
   const e = h("div", { class: "transfer", title: t.path }, picture(name, false),
     h("div", {}, h("h3", {}, name),
       h("p", { class: t.error ? "state error" : "state dim" }, logo(a.provider, "tiny"),
         h("span", {}, t.error ? `Not ${DID[t.direction].toLowerCase()} ${cloud}: ${t.error}` : over ? `${t.partial ? `Partly downloaded, ${size(t.done)} of ${size(t.size)}` : t.direction === "up" ? "Uploaded" : "Downloaded"}${twin ? ` · ${a.email}` : ""} · ${ago(t.ended)}` : words)),
       where && h("p", { class: "state dim path" }, sign("folder"), h("span", {}, [PROVIDERS[a.provider], ...t.path.split("/").slice(0, -1)].join(" › "))),
       bar, !over && !t.error && h("p", { class: "count dim" }, amount, speedNow)),
-    h("span", { class: `way ${t.error ? "bad" : over && !t.partial ? "done" : ""}` }, sign(t.error ? "problem" : over && !t.partial ? "done" : t.paused ? "pause" : t.direction)),
+    !over && hold && t.direction === "down" && t.cancelable && (!t.paused || t.rested) ? h("button", { type: "button", class: "small hold", title: t.rested ? "Resume this download" : "Pause this download", "aria-label": `${t.rested ? "Resume" : "Pause"} the download of ${name}`,
+      onclick: (ev) => { ev.currentTarget.disabled = true; hold(`${a.name}:${t.path}`, !t.rested); } }, sign(t.rested ? "play" : "pause"))
+    : h("span", { class: `way ${t.error ? "bad" : over && !t.partial ? "done" : ""}` }, sign(t.error ? "problem" : over && !t.partial ? "done" : t.paused ? "pause" : t.direction)),
     !over && t.cancelable && cancel && h("button", { type: "button", class: "small stop", title: "Cancel the download", "aria-label": `Cancel the download of ${name}`,
       onclick: (ev) => { ev.currentTarget.disabled = true; cancel(`${a.name}:${t.path}`); } }, sign("close")));
-  if (t.paused) count(t.done);
+  if (t.paused || t.waiting) count(t.done);
   else if (!over) glide(keyOf(t, a), t.done, painter(e, (done, speed) => {
     if (bar) bar.value = done;
     count(done);

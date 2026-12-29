@@ -151,6 +151,8 @@ details label { margin-top: 10px; }
 @media (max-width: 760px) { body { grid-template-columns: 190px 1fr; } main { padding: 16px; } .size, .words { display: none; } .logo.big { display: none; } }
 progress.still::-webkit-progress-value { background: var(--dim); }
 .transfer .stop { flex: none; margin-left: -6px; }
+.transfer .hold { flex: none; margin: 0 -5px; color: var(--link); }
+.restore { white-space: nowrap; }
 .transfer .stop:hover { color: var(--bad); }
 .bar.top { flex-wrap: nowrap; }
 .bar.top > .grow { min-width: 0; }

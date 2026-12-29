@@ -77,7 +77,7 @@ pub fn describe(report: &Value) -> (Vec<Line>, &'static str, usize) {
         accounts.iter().flat_map(|a| a[key].as_array().into_iter().flatten().map(|t| (t, text(a, "provider")))).collect()
     };
     let moving = list("transfers");
-    let count = |d: &str| moving.iter().filter(|(t, _)| text(t, "direction") == d && t["paused"] != true).count();
+    let count = |d: &str| moving.iter().filter(|(t, _)| text(t, "direction") == d && t["paused"] != true && t["waiting"] != true).count();
     let (up, down) = (count("up"), count("down"));
     let waiting: u64 = accounts.iter().filter_map(|a| a["waiting"].as_u64()).sum();
     let problem = accounts.iter().map(|a| text(a, "error")).find(|e| !e.is_empty());
@@ -104,7 +104,7 @@ pub fn describe(report: &Value) -> (Vec<Line>, &'static str, usize) {
     if !moving.is_empty() {
         lines.push(line());
         for (t, provider) in moving.iter().take(FILES) {
-            let what = if t["paused"] == true { "Paused" } else if text(t, "direction") == "up" { "Uploading" } else { "Downloading" };
+            let what = if t["paused"] == true { "Paused" } else if t["waiting"] == true { "Waiting" } else if text(t, "direction") == "up" { "Uploading" } else { "Downloading" };
             let (done, size) = (t["done"].as_f64().unwrap_or(0.0), t["size"].as_f64().unwrap_or(0.0));
             let part = if size > 0.0 { format!("  {:.0}%", (100.0 * done / size).min(100.0)) } else { String::new() };
             lines.push(("open".into(), format!("{what}  {}{part}", short(text(t, "path"))), provider.to_string()));

@@ -36,6 +36,8 @@ const SIGNS = {
   close: line(`<path d="M7 7l10 10M17 7 7 17"/>`),
   more: `<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>`,
   trash: line(`<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10.3 10.5v5.5M13.7 10.5v5.5"/>`),
+  restore: line(`<path d="M4 10h10.5a5 5 0 0 1 0 10H9M8 5.5 3.5 10 8 14.5"/>`),
+  clock: line(`<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>`),
   leave: line(`<path d="M14 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7M11 12h9M16.5 8l4 4-4 4"/>`),
 };
 

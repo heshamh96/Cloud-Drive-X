@@ -1,4 +1,5 @@
 // Talks to a drive's cdx worker over its private socket.
+import CryptoKit
 import Foundation
 
 /// The real home folder; a sandboxed extension gets its own by default.
@@ -130,12 +131,56 @@ enum Part {
         guard n > 0, let size = try? FileManager.default.attributesOfItem(atPath: u.path)[.size] as? Int64, size > 0 else { return [:] }
         return ["from": String(size), "ver": String(decoding: b[0..<n], as: UTF8.self)]
     }
+    /// Whether a complete file has the checksum its cloud gave. sum: "md5 …" or "quickxor …".
+    /// Returns the file's own one if they differ.
+    static func differs(_ u: URL, from sum: String) throws -> String? {
+        let w = sum.split(separator: " ").map(String.init)
+        guard w.count == 2, w[0] == "md5" || w[0] == "quickxor" else { return nil }
+        let f = try FileHandle(forReadingFrom: u)
+        defer { try? f.close() }
+        var md5 = Insecure.MD5(), quick = QuickXor()
+        while try autoreleasepool(invoking: {
+            guard let b = try f.read(upToCount: 1 << 20), !b.isEmpty else { return false }
+            if w[0] == "md5" { md5.update(data: b) } else { quick.update(b) }
+            return true
+        }) {}
+        let own = w[0] == "md5" ? md5.finalize().map { $0 } : quick.finish()
+        let hex = own.map { String(format: "%02x", $0) }.joined()
+        return hex == w[1].lowercased() ? nil : hex
+    }
     /// Parts nobody came back for would fill the disk.
     static func clean(_ dir: URL) {
-        let old = Date().addingTimeInterval(-86400)
+        let old = Date().addingTimeInterval(-14 * 86400) // a paused download keeps its part
         for u in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         where u.pathExtension == "part" {
             if let d = try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, d < old { try? FileManager.default.removeItem(at: u) }
         }
+    }
+}
+
+/// Microsoft's checksum: every byte is XORed in at one of 160 bit positions.
+struct QuickXor {
+    private var cells = [UInt8](repeating: 0, count: 160), n = 0
+
+    mutating func update(_ d: Data) {
+        d.withUnsafeBytes { (b: UnsafeRawBufferPointer) in
+            cells.withUnsafeMutableBufferPointer { c in
+                var at = n % 160
+                for x in b { c[at] ^= x; at += 1; if at == 160 { at = 0 } }
+            }
+        }
+        n += d.count
+    }
+
+    func finish() -> [UInt8] {
+        var h = [UInt8](repeating: 0, count: 21)
+        for (i, c) in cells.enumerated() {
+            let bit = i * 11 % 160, v = UInt16(c) << (bit % 8)
+            h[bit / 8] ^= UInt8(truncatingIfNeeded: v)
+            h[bit / 8 + 1] ^= UInt8(v >> 8)
+        }
+        h[0] ^= h[20]
+        for i in 0..<8 { h[12 + i] ^= UInt8(truncatingIfNeeded: n >> (8 * i)) }
+        return Array(h[..<20])
     }
 }

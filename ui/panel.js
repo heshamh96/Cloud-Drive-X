@@ -1,4 +1,4 @@
-import { moveText, cdx, h, cancelDownload, move, pause, pausedText, PAUSES, PROVIDERS, remember, resume, shape, transfer } from "./common.js";
+import { moveText, cdx, h, cancelDownload, holdDownload, move, pause, pausedText, PAUSES, PROVIDERS, remember, resume, shape, transfer } from "./common.js";
 import { logo, sign } from "./icons.js";
 
 const { core, event } = window.__TAURI__, $ = (id) => document.getElementById(id);
@@ -14,7 +14,7 @@ function show(accounts) {
   const twin = (a) => accounts.some((b) => b !== a && b.provider === a.provider);
   const all = (key) => accounts.flatMap((a) => a[key].map((t) => [t, a]));
   const moving = all("transfers"), recent = all("recent").sort(([x], [y]) => new Date(y.ended) - new Date(x.ended)).slice(0, 20);
-  const n = (d) => moving.filter(([t]) => t.direction === d && !t.paused).length, waiting = accounts.reduce((s, a) => s + a.waiting, 0);
+  const n = (d) => moving.filter(([t]) => t.direction === d && !t.paused && !t.waiting).length, waiting = accounts.reduce((s, a) => s + a.waiting, 0);
   const moves = accounts.flatMap((a) => a.moves ?? []).filter((j) => j.state !== "done");
   const running = accounts.filter((a) => a.running), held = running.filter((a) => a.paused), every = held.length > 0 && held.length === running.length;
   state = { some: running.length > 0, all: every };
@@ -25,7 +25,7 @@ function show(accounts) {
   const problem = accounts.find((a) => a.error)?.error;
   $("summary").textContent = moveText(n("up"), n("down"))
     || (!accounts.length ? "No account yet" : !accounts.some((a) => a.running) ? "Drives are stopped" : every ? "Paused" : offline ? (waiting ? `No internet, ${waiting} waiting` : "No internet") : problem ? "Something needs attention" : waiting ? "Syncing" : "Up to date");
-  const rows = (list) => list.map(([t, a]) => transfer(t, a, { twin: twin(a), cancel: (at) => change(() => cancelDownload(at)) }));
+  const rows = (list) => list.map(([t, a]) => transfer(t, a, { twin: twin(a), cancel: (at) => change(() => cancelDownload(at)), hold: (at, on) => change(() => holdDownload(at, on)) }));
   $("files").replaceChildren(...[
     problem && h("p", { class: "error" }, problem.split("\n")[0]),
     ...moves.map((j) => move(j)),
