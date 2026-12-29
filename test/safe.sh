@@ -4,7 +4,7 @@
 # by cdx-cli's test/onedrive.py. Needs an app without real accounts.
 #   test/safe.sh            all cases at the same time
 X=/Applications/Cloud-Drive-X.app/Contents/MacOS/cdx; HERE=$(cd "$(dirname "$0")" && pwd); F=$HERE/../../cdx-cli/test/onedrive.py; B=/tmp/cdxsafe; CFG=$HOME/.config/cdx
-OD="kill cut stop pause bad ext upkill upcut upedit unsent"; LO="clash gone edit"
+OD="kill cut stop pause bad ext upkill upcut upedit unsent mute frozen"; LO="clash gone edit"
 if [ $# = 0 ]; then
   "$X" --json status | grep -q '"email": *"[^"]*@' && ! "$X" --json status | grep -q 'safe-' && { echo "sign out of the real accounts first"; exit 1; }
   rm -rf $B; mkdir -p $B $CFG; : > $CFG/accounts.conf; chmod 600 $CFG/accounts.conf; A=; P=8970
@@ -16,7 +16,7 @@ if [ $# = 0 ]; then
   bad=0; for k in $OD $LO; do [ $k = ext ] || { bash "$0" $k > $B/$k/log 2>&1 & eval "p_$k=$!"; }; done
   for k in $OD $LO; do [ $k = ext ] || { eval "wait \$p_$k" || bad=1; cat $B/$k/log; }; done
   bash "$0" ext || bad=1   # alone: it ends the part in Finder for every drive
-  [ "$(grep -c root_folder_id $CFG/accounts.conf)" = 10 ] && echo "ok   ten drives that start together keep their settings" || { echo "FAIL settings lost: $(grep -c root_folder_id $CFG/accounts.conf) of 10"; bad=1; }
+  [ "$(grep -c root_folder_id $CFG/accounts.conf)" = 12 ] && echo "ok   twelve drives that start together keep their settings" || { echo "FAIL settings lost: $(grep -c root_folder_id $CFG/accounts.conf) of 12"; bad=1; }
   # the same sign-in again must not leave anything behind
   for k in $OD $LO; do "$X" logout safe-$k >/dev/null || { echo "FAIL $k: sign-out"; bad=1; }; done; ls "$HOME/Library/CloudStorage" | grep cdxsafe && bad=1; exit $bad
 fi
@@ -50,6 +50,13 @@ unsent) # a change that is not online yet must survive every way of making room
   "$X" free $N: 2>&1 | tail -1; "$X" free $N:note.txt >/dev/null 2>&1; sleep 2
   online "$D/note.txt" && no "the changed file was freed"; grep -q mine "$D/note.txt" || no "the change is gone"; grep -q new "$D/only-here.txt" || no "the new file is gone"
   "$X" down $N >/dev/null || no "stop without the cloud"; "$X" up $N >/dev/null || no "start without the cloud"; grep -q mine "$D/note.txt" || no "the change is gone after a restart"; serve; want "the change goes online" 90 'grep -q mine $C/note.txt && grep -q new $C/only-here.txt';;
+mute) # the cloud takes every question and says nothing: each button still answers
+  cat "$D/note.txt" >/dev/null; want "note is here" 10 '[ "$(st note.txt)" = local ]'; fetch; touch $C.stall $C.mute; sleep 2
+  quick() { local m=$1 b e; shift; b=$(perl -MTime::HiRes=time -e 'print time'); "$X" "$@" >/dev/null 2>$H/err || no "$*: $(head -1 $H/err)"; e=$(perl -MTime::HiRes=time -e "printf '%.1f', time - $b"); echo "     $1: $e s"; [ "${e%.*}" -lt "$m" ] || no "$1 took $e s"; }
+  quick 2 status $N; quick 2 activity $N; quick 2 ls $N:; quick 3 pause $N:big.bin; quick 3 resume $N:big.bin; quick 3 keep $N:note.txt; quick 3 unkeep $N:note.txt; quick 12 free $N:note.txt
+  quick 3 pause $N; quick 3 resume $N; quick 4 cancel $N:big.bin; quick 20 down $N; quick 10 up $N; quick 2 status $N; rm $C.mute $C.stall; arrive; MAX=121;;
+frozen) # a drive that hangs for good is started again, and can be stopped
+  fetch; kill -STOP $(worker); "$X" up $N >/dev/null || no "did not recover"; "$X" activity >/dev/null || no activity; kill -STOP $(worker); "$X" down $N >/dev/null || no "did not stop"; [ -z "$(worker)" ] || no "still there"; "$X" up $N >/dev/null || no "up again"; arrive; MAX=82;;
 clash) # changed here and online at the same time: both versions stay
   cat "$D/note.txt" >/dev/null; "$X" down $N >/dev/null; echo here > "$D/note.txt"; sleep 1; echo online-version > $C/note.txt; "$X" up $N >/dev/null
   want "both versions stay" 60 'grep -rqx here $C && grep -rqx online-version $C'; ls $C | sed 's/^/     /'; want "both are in Finder" 40 'grep -rqx here "$D/" && grep -rqx online-version "$D/"';;
@@ -59,6 +66,6 @@ edit) # the ways programs save: over it, through a second file, and many times i
   echo two > "$D/note.txt"; want "saved over" 20 'grep -qx two $C/note.txt'; echo three > "$D/.tmp-save"; mv "$D/.tmp-save" "$D/note.txt"; want "saved through a second file" 30 'grep -qx three $C/note.txt'
   for i in $(seq 40); do echo "v$i" > "$D/note.txt"; sleep .1; done; want "the last of 40 saves" 40 'grep -qx v40 $C/note.txt'; sleep 4; grep -qx v40 $C/note.txt || no "an older save came back"; [ "$(ls $C | wc -l)" -eq 1 ] || no "extra files: $(ls $C)";;
 esac
-case $K in kill|cut|stop|pause|bad|ext) sleep .5; [ "$(sent)" -le $MAX ] || no "sent $(sent) MB of 60, at most $MAX"; echo "  $K: sent $(sent) MB of 60";; esac
+case $K in kill|cut|stop|pause|bad|ext|mute|frozen) sleep .5; [ "$(sent)" -le $MAX ] || no "sent $(sent) MB of 60, at most $MAX"; echo "  $K: sent $(sent) MB of 60";; esac
 grep -iE 'panic|fatal' $CFG/run/$N.log | head -3; [ $R = bad ] && tail -4 $CFG/run/$N.log | cut -c1-220
 [ -n "${SRV:-}" ] && kill $SRV; [ $R = ok ] && echo "ok   $K"; [ $R = ok ]
