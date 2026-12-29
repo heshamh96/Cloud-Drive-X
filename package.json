@@ -7,7 +7,7 @@
     "cdx": "scripts/build-cdx.sh && scripts/build-finder.sh",
     "dev": "npm run cdx && tauri dev",
     "build": "npm run cdx && tauri build",
-    "test": "node --test scripts/parity.test.mjs"
+    "test": "node --test scripts/*.test.mjs"
   },
   "devDependencies": { "@tauri-apps/cli": "^2" }
 }
