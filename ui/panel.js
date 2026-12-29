@@ -1,12 +1,14 @@
-import { moveText, cdx, h, cancelDownload, holdDownload, move, pause, pausedText, PAUSES, PROVIDERS, remember, resume, shape, transfer } from "./common.js";
+import { wait, moveText, cdx, h, cancelDownload, holdDownload, move, pause, pausedText, PAUSES, PROVIDERS, remember, resume, shape, transfer } from "./common.js";
 import { logo, sign } from "./icons.js";
 
 const { core, event } = window.__TAURI__, $ = (id) => document.getElementById(id);
 document.documentElement.classList.toggle("linux", navigator.userAgent.includes("Linux"));
 const hide = () => core.invoke("panel", { action: "hide" });
 
-let shown = "", built = 0, state = { some: false, all: false };
+let shown = "", built = 0, state = { some: false, all: false }, newest = [], failed = "";
 function show(accounts) {
+  newest = accounts;
+  if (wait(again)) return;
   remember(accounts);
   const now = shape(accounts);
   if (now === shown && Date.now() - built < 30000) return; // only the bars move; the times are renewed now and then
@@ -27,6 +29,7 @@ function show(accounts) {
     || (!accounts.length ? "No account yet" : !accounts.some((a) => a.running) ? "Drives are stopped" : every ? "Paused" : offline ? (waiting ? `No internet, ${waiting} waiting` : "No internet") : problem ? "Something needs attention" : waiting ? "Syncing" : "Up to date");
   const rows = (list) => list.map(([t, a]) => transfer(t, a, { twin: twin(a), cancel: (at) => change(() => cancelDownload(at)), hold: (at, on) => change(() => holdDownload(at, on)) }));
   $("files").replaceChildren(...[
+    failed && h("p", { class: "error", role: "alert" }, failed),
     problem && h("p", { class: "error" }, problem.split("\n")[0]),
     ...moves.map((j) => move(j)),
     ...rows(moving), moving.length && waiting ? h("p", { class: "dim" }, `and ${waiting} more waiting`) : null,
@@ -34,14 +37,20 @@ function show(accounts) {
     !moving.length && !moves.length && !recent.length && !problem && h("div", { class: "none" }, sign("activity"), "Files show here while they upload and download."),
   ].filter(Boolean));
   $("buttons").replaceChildren(
-    ...accounts.map((a) => h("button", { type: "button", disabled: !a.running, title: `Open the folder of ${a.email}`, onclick: () => { hide(); cdx("open", a.name); } },
+    ...accounts.map((a) => h("button", { type: "button", disabled: !a.running, title: `Open the folder of ${a.email}`, onclick: () => { hide(); cdx("open", a.name).catch(() => core.invoke("panel", { action: "open" })); } },
       logo(a.provider), h("span", {}, twin(a) ? a.name : PROVIDERS[a.provider]))),
     h("button", { type: "button", title: "Open Cloud-Drive-X", onclick: () => core.invoke("panel", { action: "open" }) }, h("img", { src: "icon.svg", alt: "" }), h("span", {}, "Open app")));
 }
 
+const again = () => show(newest);
 async function change(what) {
   menu(false);
-  try { await what(); } catch (e) { $("files").prepend(h("p", { class: "error", role: "alert" }, String(e))); return; }
+  failed = "";
+  try { await what(); } catch (e) {
+    const mine = (failed = String(e));
+    setTimeout(() => { if (failed === mine) { failed = ""; shown = ""; load(); } }, 8000);
+  }
+  shown = ""; // also gives the pressed button back
   load();
 }
 function menu(open) {

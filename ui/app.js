@@ -1,4 +1,4 @@
-import { moveText, cdx, h, holdDownload, move, pause, pausedText, PAUSES, PROVIDERS, remember, resume, shape, size, transfer } from "./common.js";
+import { wait as pressing, moveText, cdx, h, holdDownload, move, pause, pausedText, PAUSES, PROVIDERS, remember, resume, shape, size, transfer } from "./common.js";
 import { logo, mark, picture, sign } from "./icons.js";
 
 const pickFolder = () => window.__TAURI__.dialog.open({ directory: true, title: "Choose an empty folder" });
@@ -27,7 +27,7 @@ const openBtn = (e, a, name, run) => {
 const space = () => h("span", { class: "space" }); // keeps the buttons of all rows in line
 const meter = (used, total, label) => total > 0 && h("meter", { min: 0, max: total, value: used, high: total * 0.9, "aria-label": label });
 
-let shown = "", settings = false, atLogin = "off", update = null, activity = [], menuOn = false, needsAddOn = false, accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", pending = "", toastTimer;
+let shown = "", settings = false, atLogin = "off", update = null, activity = [], menuOn = false, needsAddOn = false, accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", looking = false, toastTimer;
 const account = () => accounts.find((a) => a.name === current);
 const STATUS = { online: "Online only", partial: "Partly on device", local: "On this device", uploading: "Uploading", downloading: "Downloading", folder: "" };
 // A kept file that is not here yet is on its way, which "online only" hides.
@@ -41,9 +41,13 @@ function toast(msg) {
 }
 
 // Runs one action, shows what is happening, then refreshes.
+// Actions run beside each other. Only the same one doesn't run twice.
+const busy = new Map();
+const doing = (a, ...verbs) => verbs.some((v) => busy.has([v, a.name].join("\n")));
 async function act(label, args, done) {
-  if (pending) return;
-  pending = label;
+  const key = args.join("\n");
+  if (busy.has(key)) return;
+  busy.set(key, label);
   render();
   try {
     const r = await cdx(...args);
@@ -52,47 +56,72 @@ async function act(label, args, done) {
   } catch (e) {
     toast(String(e));
   } finally {
-    pending = "";
-    await refresh();
+    busy.delete(key);
+    render();
+    refresh();
   }
 }
 
-async function refresh() {
-  try {
-    [accounts, activity, stoppedMoves] = await Promise.all([cdx("status"), cdx("activity"), cdx("migrate", "status")]);
-    remember(activity);
-    remember([{ moves: stoppedMoves }]);
-    shown = shape(activity);
-    if (settings) {
+// One at a time, and once more if something happened meanwhile, so an old
+// answer never replaces a newer one.
+function single(run) {
+  let now = null, again = false;
+  return () => {
+    if (now) { again = true; return now; }
+    now = (async () => { do { again = false; await run(); } while (again); })().finally(() => { now = null; });
+    return now;
+  };
+}
+const refresh = single(async () => {
+  // One answer that doesn't come must not hide the others.
+  const [s, v, m] = await Promise.allSettled([cdx("status"), cdx("activity"), cdx("migrate", "status")]);
+  if (s.status === "fulfilled") accounts = s.value;
+  if (m.status === "fulfilled") stoppedMoves = m.value;
+  if (v.status === "fulfilled") { activity = v.value; remember(activity); remember([{ moves: stoppedMoves }]); shown = shape(activity); }
+  const no = [s, v, m].find((r) => r.status === "rejected");
+  if (no) toast(String(no.reason));
+  if (!account()) { current = accounts[0]?.name ?? null; dir = ""; entries = null; }
+  render();
+  list(); // may have to ask online
+  if (settings) {
+    try {
       traffic = Object.assign({}, ...await Promise.all([cdx("parallel"), cdx("speed")]));
       days = (await cdx("history"))[0]?.days ?? days;
-    }
-  } catch (e) {
-    toast(String(e));
+      render();
+    } catch (e) { toast(String(e)); }
   }
-  if (!account()) { current = accounts[0]?.name ?? null; dir = ""; entries = null; }
-  await list();
-}
+});
 let sizing;
-async function list() {
-  const a = account(), at = dir;
-  if (a?.running && tab === "files") {
+const lists = new Map(); // by place, so a slow folder doesn't hold up the next one
+function list() {
+  const a = account(), what = tab, at = dir;
+  if (!a) return;
+  const key = [a.name, what, what === "files" ? at : ""].join("\n");
+  if (!lists.has(key)) lists.set(key, single(() => load(a.name, what, at).finally(() => { if (a.name !== current || at !== dir) lists.delete(key); })));
+  return lists.get(key)();
+}
+async function load(name, what, at) {
+  const a = accounts.find((x) => x.name === name);
+  const here = () => name === current && tab === what && at === dir; // or moved on while loading
+  if (!a || !here()) return;
+  if (a.running && what === "files") {
     let got = null, err = "";
-    try { got = await cdx("ls", `${a.name}:${at}`); } catch (e) { err = String(e); }
-    if (a.name !== current || at !== dir) return; // moved on while loading
+    try { got = await cdx("ls", `${name}:${at}`); } catch (e) { err = String(e); }
+    if (!here()) return;
     entries = got; listError = err;
     clearTimeout(sizing); // folders whose size the drive is still finding out
-    if (got?.some((e) => e.dir && e.size < 0)) sizing = setTimeout(() => { if (!pending && !document.hidden) list(); }, 1200);
+    if (got?.some((e) => e.dir && e.size < 0)) sizing = setTimeout(() => { if (!document.hidden) list(); }, 1200);
   }
-  if (a && tab === "activity") {
-    try { const [v] = await cdx("history", a.name); if (a.name === current) past = v; } catch { past = null; }
+  if (what === "activity") {
+    try { const [v] = await cdx("history", name); if (name === current) past = v; } catch { past = null; }
   }
-  if (a?.running && tab === "trash" && (!bin || bin.name !== a.name || Date.now() - binAt > 30000)) {
-    binAt = Date.now();
+  if (a.running && what === "trash" && (!bin || bin.name !== name || Date.now() - binAt > 30000)) {
+    const began = (binAt = Date.now());
     let got = null, err = "";
-    try { [got] = await cdx("trash", a.name); } catch (e) { err = String(e); }
-    if (a.name !== current) return;
-    bin = got ?? { name: a.name, items: [], error: err };
+    try { [got] = await cdx("trash", name); } catch (e) { err = String(e); }
+    if (name !== current) return;
+    bin = got ?? { name, items: [], error: err };
+    if (binAt !== began) return load(name, what, at); // something was deleted or restored
   }
   render();
 }
@@ -243,7 +272,7 @@ function trashView(a) {
         h("td", {}, h("span", { class: "words", title: t.folder }, t.folder || PROVIDERS[a.provider])),
         h("td", { class: "num size" }, size(t.size)),
         h("td", { class: "num date" }, t.deleted ? new Date(t.deleted).toLocaleDateString() : "–"),
-        h("td", { class: "act" }, bin.restores && h("button", { type: "button", class: "restore", disabled: !!pending, "aria-label": `Restore ${t.name}`, onclick: () => back(t) }, sign("restore"), "Restore"))))))
+        h("td", { class: "act" }, bin.restores && h("button", { type: "button", class: "restore", disabled: busy.has(["trash", "restore", `${a.name}:${t.id}`].join("\n")), "aria-label": `Restore ${t.name}`, onclick: () => back(t) }, sign("restore"), "Restore"))))))
       : !bin.error && bin.restores && h("p", { class: "dim" }, "Nothing was deleted lately."));
 }
 
@@ -262,12 +291,13 @@ function gotUpdate(u) {
   if (settings && !$("dialog").open) render();
 }
 async function lookNow() {
-  pending = "Looking for a new version…"; render();
+  if (looking) return;
+  looking = true; render();
   try {
     gotUpdate(await invoke("look_for_update", { now: true }));
     if (!update.available) toast(`Version ${update.current} is the newest`);
   } catch (e) { toast(String(e)); }
-  pending = ""; dismissed = ""; showNewer(); render();
+  looking = false; dismissed = ""; showNewer(); render();
 }
 let restartOnly = false, updating = false, dismissed = "";
 async function installUpdate() {
@@ -300,7 +330,7 @@ function showNewer() {
 
 const row = (i, t, d, c) => h("div", { class: "row" }, typeof i === "string" ? sign(i) : i, h("div", {}, h("h3", {}, t), h("p", { class: "dim" }, d)), c);
 const check = (label, on, change) => {
-  const c = h("input", { type: "checkbox", "aria-label": label, disabled: !!pending, onchange: (e) => change(e.target.checked) });
+  const c = h("input", { type: "checkbox", "aria-label": label, onchange: (e) => change(e.target.checked) });
   c.checked = on;
   return c;
 };
@@ -312,12 +342,12 @@ function limit(a) {
     options.map(([v, t]) => h("option", { value: v, selected: v === a.cacheLimit }, t)));
 }
 
-const atOnce = () => h("select", { "aria-label": "Files downloaded at the same time", disabled: !!pending, onchange: (e) => act("Saving…", ["parallel", e.target.value], "Saved") },
+const atOnce = () => h("select", { "aria-label": "Files downloaded at the same time", onchange: (e) => act("Saving…", ["parallel", e.target.value], "Saved") },
   Array.from({ length: 10 }, (_, i) => h("option", { value: i + 1, selected: i + 1 === traffic.parallel }, `${i + 1}${i ? " files" : " file"}`)));
 function speedLimit(way, label) {
   const now = traffic[way], K = 1024, M = K * K, options = [250 * K, 500 * K, M, 2 * M, 5 * M, 10 * M, 20 * M, 50 * M];
   if (now && !options.includes(now)) options.push(now);
-  return h("select", { "aria-label": label, disabled: !!pending, onchange: (e) => act("Saving…", ["speed", `--${way}`, e.target.value === "0" ? "off" : `${e.target.value}B`], "Speed limit saved") },
+  return h("select", { "aria-label": label, onchange: (e) => act("Saving…", ["speed", `--${way}`, e.target.value === "0" ? "off" : `${e.target.value}B`], "Speed limit saved") },
     [0, ...options.sort((x, y) => x - y)].map((v) => h("option", { value: v, selected: v === now }, v ? `${size(v)}/s` : "No limit")));
 }
 
@@ -335,22 +365,21 @@ function settingsView(a) {
 function appSettings() {
   const free = accounts.find((a) => a.live?.diskFree > 0)?.live.diskFree;
   const start = async (on) => {
-    pending = "Saving…"; render();
     try {
       atLogin = await invoke("at_login", { on });
       for (const a of accounts) if (a.autostart !== on) await cdx("autostart", a.name, on ? "on" : "off");
       toast(on ? "Starts when you log in" : "No longer starts at login");
     } catch (x) { toast(String(x)); }
-    pending = ""; await refresh();
+    refresh();
   };
   return h("div", {},
-    h("div", { class: "bar" }, h("div", { class: "grow" }, h("h2", {}, "Settings"), pending ? h("p", { class: "dim" }, pending) : "")),
+    h("div", { class: "bar" }, h("div", { class: "grow" }, h("h2", {}, "Settings"), busy.size ? h("p", { class: "dim" }, [...busy.values()].pop()) : "")),
     row("power", "Start at login", "Your drives and the icon in the bar come up by themselves.", check("Start at login", atLogin !== "off" && accounts.every((a) => a.autostart), start)),
     atLogin === "blocked" && h("div", { class: "notice" }, sign("problem"), h("span", {}, "Your Mac blocks this. In System Settings, under Login Items & Extensions, turn on Cloud-Drive-X."),
       btn("Open System Settings", () => invoke("login_settings").catch((e) => toast(String(e))), "primary")),
     row("menu", "Right-click actions", "Free up space, keep, share, copy and delete from your file manager.",
       check("Right-click actions", menuOn, async (on) => { const r = await act("Saving…", ["menu", on ? "on" : "off"], "Right-click actions updated"); if (r) menuState(r); })),
-    needsAddOn && row("menu", "Markers in Files", "Ubuntu and other GNOME systems need a small add-on to show which files are online. Your system asks for your password, then Files restarts.", iconBtn("down", "Install", setup, "primary", { disabled: !!pending })),
+    needsAddOn && row("menu", "Markers in Files", "Ubuntu and other GNOME systems need a small add-on to show which files are online. Your system asks for your password, then Files restarts.", iconBtn("down", "Install", setup, "primary", { disabled: busy.has("menu\nsetup") })),
     h("h3", { class: "past" }, "Internet use"),
     h("p", { class: "dim" }, "These count for all your drives together."),
     row("sync", "Files at the same time", "How many files download at once. A file you open yourself never waits for the others.", atOnce()),
@@ -358,14 +387,14 @@ function appSettings() {
     row("up", "Upload speed", "The most syncing may use to send your changes.", speedLimit("up", "Upload speed limit")),
     accounts.length > 0 && h("h3", { class: "past" }, "Activity"),
     accounts.length > 0 && row("clock", "Keep the history for", "How long finished uploads and downloads stay in the Activity tab.",
-      h("select", { "aria-label": "Keep the history for", disabled: !!pending, onchange: (e) => act("Saving…", ["history", "--days", e.target.value], "Saved") },
+      h("select", { "aria-label": "Keep the history for", onchange: (e) => act("Saving…", ["history", "--days", e.target.value], "Saved") },
         [...new Set([1, 2, 3, 7, 14, 30, days])].sort((x, y) => x - y).map((n) => h("option", { value: n, selected: n === days }, n === 1 ? "1 day" : `${n} days`)))),
     accounts.length > 0 && h("h3", { class: "past" }, "Space on this device"),
     accounts.length > 0 && h("p", { class: "dim" }, `The most each drive may use here${free ? `. This device has ${size(free)} free` : ""}. Above the limit, files that are safely online and that you used least go back to online only.`),
     accounts.map((a) => row(logo(a.provider), PROVIDERS[a.provider], `${a.email}${a.running ? `, using ${size(a.live.localUsed)}` : ""}`, limit(a))),
     h("h3", { class: "past" }, "Updates"),
     row("download", update?.current ? `Version ${update.current}` : "This app", update?.how === "brew" ? "Installed with Homebrew, which also updates it." : offered() ? `Version ${update.latest} is ready.` : "It looks for a new version by itself and asks before it installs one.",
-      update?.how === "brew" ? space() : offered() ? btn(updating ? "Updating…" : "Update", installUpdate, "primary", { disabled: updating }) : btn("Check for updates", lookNow, "", { disabled: !!pending })),
+      update?.how === "brew" ? space() : offered() ? btn(updating ? "Updating…" : "Update", installUpdate, "primary", { disabled: updating }) : btn(looking ? "Looking…" : "Check for updates", lookNow, "", { disabled: looking })),
     h("h3", { class: "past" }, "Privacy"), privacy());
 }
 const BIN = { google: "the trash in Google Drive", onedrive: "the recycle bin in OneDrive" };
@@ -464,7 +493,7 @@ function actions(label, run, waiting = "Working…", cls = "primary") {
     ok.disabled = true; ok.textContent = waiting; err.hidden = true;
     try {
       if ((await run()) !== false) close();
-      await refresh();
+      refresh();
     } catch (e) {
       err.textContent = String(e); err.hidden = false;
     }
@@ -498,7 +527,15 @@ function stateText(a) {
 }
 function render() {
   // Rebuilding would close an open menu under the user's cursor.
-  if (document.activeElement?.tagName === "SELECT" && !pending && $("main").contains(document.activeElement)) return;
+  if (document.activeElement?.tagName === "SELECT" && $("main").contains(document.activeElement)) return;
+  if (pressing(render)) return;
+  // The keyboard stays on its button.
+  const at = document.activeElement, name = at?.tagName === "BUTTON" && $("main").contains(at) && nameOf(at);
+  draw();
+  if (name) [...$("main").querySelectorAll("button")].find((b) => nameOf(b) === name)?.focus({ preventScroll: true });
+}
+const nameOf = (b) => b.getAttribute("aria-label") || b.textContent;
+function draw() {
   $("accounts").replaceChildren(...accounts.map((a) => h("button", { class: "account", "aria-current": String(!settings && a.name === current), onclick: () => { current = a.name; binAt = 0; go(""); } },
     logo(a.provider), h("span", {}, PROVIDERS[a.provider], h("small", { title: a.email }, a.email), h("small", {}, stateText(a)),
       a.running && a.live.cloudTotal > 0 && meter(a.live.cloudUsed, a.live.cloudTotal, `Space used in ${PROVIDERS[a.provider]}`)))));
@@ -519,15 +556,15 @@ function render() {
       a.running && iconBtn("folder", "Open folder", () => act("Opening…", ["open", a.name], "Opened"), "primary", { title: a.mountpoint.split("/").pop() }),
       a.running && !a.paused && small("sync", "Check for changes now", () => act("Checking…", ["sync", a.name], "Checking for changes"), "Check now"),
       a.running && !a.paused && iconBtn("pause", "Pause", () => pauseMenu(a)),
-      a.running ? iconBtn("stop", "Stop", () => act("Finishing uploads and stopping…", ["down", a.name], "Drive stopped"), "", { disabled: !!pending })
-        : iconBtn("play", "Start", () => act("Starting…", ["up", a.name], "Drive started"), "primary", { disabled: !!pending })),
-    h("p", { class: "dim now", role: "status" }, pending || [stateText(a), a.running && l.localUsed > 0 && `${size(l.localUsed)} on this device`, a.running && l.cloudTotal > 0 && `${size(l.cloudUsed)} of ${size(l.cloudTotal)} used online`].filter(Boolean).join("  ·  ")),
+      a.running ? iconBtn("stop", "Stop", () => act("Finishing uploads and stopping…", ["down", a.name], "Drive stopped"), "", { disabled: doing(a, "down") })
+        : iconBtn("play", "Start", () => act("Starting…", ["up", a.name], "Drive started"), "primary", { disabled: doing(a, "up", "down") })),
+    h("p", { class: "dim now", role: "status" }, [...busy.values()].pop() || [stateText(a), a.running && l.localUsed > 0 && `${size(l.localUsed)} on this device`, a.running && l.cloudTotal > 0 && `${size(l.cloudUsed)} of ${size(l.cloudTotal)} used online`].filter(Boolean).join("  ·  ")),
     a.running && a.paused ? h("div", { class: "notice" }, sign("pause"), h("span", {}, `${pausedText(a)}. Changes stay on this device and are sent afterwards. Online only files open again when you resume.`),
       h("button", { type: "button", class: "primary", onclick: () => setPause(() => resume(a.name), "Syncing goes on") }, "Resume")) : "",
     a.running && !a.paused && l.offline ? h("div", { class: "notice" }, sign("offline"), h("span", {}, "No internet connection. Keep working: your changes stay on this device and are sent by themselves when it is back.")) : "",
     copies.size ? h("p", { class: "dim" }, `Copying ${[...copies].join(", ")}. Keep this app open.`) : "",
     l?.error ? h("p", { class: "error" }, l.error) : "",
-    needsAddOn ? h("div", { class: "notice" }, sign("menu"), h("span", {}, "Files can't show which of your files are online yet."), btn("Install the add-on", setup, "", { disabled: !!pending })) : "",
+    needsAddOn ? h("div", { class: "notice" }, sign("menu"), h("span", {}, "Files can't show which of your files are online yet."), btn("Install the add-on", setup, "", { disabled: busy.has("menu\nsetup") })) : "",
     h("div", { class: "tabs", role: "tablist" }, Object.entries(views).map(([k, [t, , i]]) => iconBtn(i, t, () => { tab = k; entries = null; render(); list(); }, "", { role: "tab", "aria-selected": String(tab === k) }))),
     views[tab][1](a));
 }
@@ -539,7 +576,7 @@ $("settings").onclick = () => { settings = true; render(); refresh(); };
 cdx("menu", "status").then(menuState, () => {});
 invoke("at_login", { on: null }).then((v) => { atLogin = v; render(); }, () => {});
 refresh();
-setInterval(() => { if (!pending && !document.hidden && !$("dialog").open) refresh(); }, 5000);
+setInterval(() => { if (!document.hidden && !$("dialog").open) refresh(); }, 5000);
 // Reports come several times a second while files move. The page is built again
 // only when something else than a number changed.
 window.__TAURI__.event.listen("activity", ({ payload }) => {
@@ -552,7 +589,7 @@ window.__TAURI__.event.listen("activity", ({ payload }) => {
   }
   if (now === shown) return;
   shown = now;
-  if (!pending && !$("dialog").open) render();
+  if (!$("dialog").open) render();
 });
 const newer = async () => { restartOnly = await invoke("newer"); showNewer(); };
 newer();

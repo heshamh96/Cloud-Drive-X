@@ -177,6 +177,15 @@ pub fn main() {
                     std::process::exit(1);
                 }
             });
+            // The same when the bar went away, such as when the desktop restarted it.
+            let (icon, mut gone) = (object.clone(), 0);
+            glib::timeout_add_seconds_local(5, move || {
+                gone = if icon.property::<bool>("embedded") { 0 } else { gone + 1 };
+                if gone > 3 {
+                    std::process::exit(1);
+                }
+                glib::ControlFlow::Continue
+            });
             std::mem::forget(object);
 
             let app = app.handle().clone();

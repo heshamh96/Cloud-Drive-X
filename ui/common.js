@@ -13,6 +13,21 @@ export function h(tag, props = {}, ...kids) {
   e.append(...kids.flat().filter((k) => k != null && k !== false));
   return e;
 }
+// A click counts only if its button is still there when the mouse goes up. So
+// whatever draws the page again waits for that.
+let pressed = 0;
+const later = new Set();
+function release() {
+  pressed = 0;
+  const all = [...later];
+  later.clear();
+  for (const draw of all) draw();
+}
+addEventListener("pointerdown", () => { const now = (pressed = Date.now()); setTimeout(() => { if (pressed === now) release(); }, 3000); }, true); // a menu may keep the end to itself
+for (const e of ["pointerup", "pointercancel", "blur"]) addEventListener(e, () => { if (pressed) setTimeout(release, 60); }, true); // after the click
+// Whether draw has to wait. It is called again then.
+export const wait = (draw) => !!pressed && !!later.add(draw);
+
 export const PROVIDERS = { google: "Google Drive", onedrive: "OneDrive", local: "Test drive" };
 
 export function size(n) {

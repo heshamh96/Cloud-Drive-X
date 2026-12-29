@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
@@ -33,8 +33,24 @@ fn run(args: Vec<String>) -> Result<Value, String> {
     if args[0] == "login" {
         return login(&args);
     }
+    let _copy = (args[0] == "copy").then(Copying::new);
     let out = command(&args)?.output().map_err(no_engine)?;
     answer(out.status.success(), &out.stdout, &String::from_utf8_lossy(&out.stderr))
+}
+
+/// How many copies this app runs. They would end with it.
+static COPIES: AtomicUsize = AtomicUsize::new(0);
+struct Copying;
+impl Copying {
+    fn new() -> Self {
+        COPIES.fetch_add(1, Ordering::Relaxed);
+        Copying
+    }
+}
+impl Drop for Copying {
+    fn drop(&mut self) {
+        COPIES.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 fn command(args: &[String]) -> Result<Command, String> {
@@ -170,8 +186,41 @@ fn newer() -> bool {
     matches!((built(), STARTED.get()), (Some(now), Some(Some(then))) if now > *then)
 }
 
+/// Opened again while it runs. If a newer version was installed meanwhile, that
+/// one takes over; otherwise the window comes back.
+fn opened(app: &AppHandle) {
+    if newer() && COPIES.load(Ordering::Relaxed) == 0 {
+        return restart(app.clone());
+    }
+    show(app);
+}
+
+/// Ends app windows of another version, which would keep this one from opening.
+/// Drives are left alone: cdx moves them once their uploads are done.
+#[cfg(target_os = "linux")]
+fn replace_older() {
+    const END: &str = r#"flatpak ps --columns=instance,child-pid,application,commit | while read -r i p a c; do
+        [ "$a" = "$0" ] || continue
+        case "$1" in "$c"*) continue ;; esac
+        case "$(tr '\0' ' ' < "/proc/$p/cmdline")" in *cdx*) ;; *cloud-drive-x*) flatpak kill "$i"; sleep 0.5 ;; esac
+    done"#;
+    let Ok(id) = std::env::var("FLATPAK_ID") else { return };
+    let info = std::fs::read_to_string("/.flatpak-info").unwrap_or_default();
+    let Some(mine) = info.lines().find_map(|l| l.strip_prefix("app-commit=")) else { return };
+    let _ = Command::new("flatpak-spawn")
+        .args(["--host", "sh", "-c", END, &id, mine])
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+        .status();
+}
+
 #[tauri::command]
 fn restart(app: AppHandle) {
+    // Nothing of this version may be left when the next one opens.
+    tray::stop();
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(6));
+        std::process::exit(0);
+    });
     // This sandbox only ever sees the version it was started with.
     if let Ok(id) = std::env::var("FLATPAK_ID") {
         let next = Command::new("flatpak-spawn")
@@ -310,8 +359,10 @@ fn main() {
     }
     let _ = STARTED.set(built());
     let hidden = has("--hidden");
+    #[cfg(target_os = "linux")]
+    replace_older();
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| opened(app)))
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![cdx, login_again, login_cancel, privacy, at_login, panel, newer, restart, login_settings, work_help, look_for_update, news, open_trash])
         .setup(move |app| {
@@ -328,10 +379,11 @@ fn main() {
                     show(app);
                 }
             });
-            // After an update, running drives move to the new version once idle.
+            // After an update, running drives move to the new version, and those that
+            // upload at the moment follow once they are done.
             std::thread::spawn(|| loop {
                 let _ = run(vec!["up".into(), "--running".into()]);
-                std::thread::sleep(std::time::Duration::from_secs(900));
+                std::thread::sleep(std::time::Duration::from_secs(60));
             });
             let app = app.handle().clone();
             std::thread::spawn(move || {
@@ -366,7 +418,7 @@ fn main() {
             tray::stop();
         }
         #[cfg(target_os = "macos")]
-        RunEvent::Reopen { .. } => show(_app),
+        RunEvent::Reopen { .. } => opened(_app),
         _ => {}
     });
 }

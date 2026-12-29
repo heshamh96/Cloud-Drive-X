@@ -26,6 +26,7 @@ static WATCHER: Mutex<Option<Child>> = Mutex::new(None);
 pub fn stop() {
     if let Some(mut c) = WATCHER.lock().unwrap().take() {
         let _ = c.kill();
+        let _ = c.wait();
     }
     #[cfg(target_os = "linux")]
     end_panel();
@@ -303,18 +304,51 @@ pub fn start(app: &AppHandle, done: impl FnOnce(&AppHandle, bool) + Send + 'stat
     {
         let app = app.clone();
         std::thread::spawn(move || {
-            let shown = side::start(&app);
+            let ready = side::start(&app);
+            let handle = app.clone();
+            watch(&app, move |report| {
+                if let Some(to) = REPORTS.lock().unwrap().as_ref() {
+                    let _ = to.send(report.clone());
+                }
+                if let Some(tray) = MENU.get().copied() {
+                    let app = handle.clone();
+                    let _ = handle.run_on_main_thread(move || drop(tray.show(&app, &report)));
+                }
+            });
+            let until = Instant::now() + Duration::from_secs(25); // a slow computer needs its time
+            let mut shown = false;
+            while let (false, Ok(now)) = (shown, ready.recv_timeout(until.saturating_duration_since(Instant::now()))) {
+                shown = now;
+            }
             let handle = app.clone();
             let _ = app.run_on_main_thread(move || {
-                let shown = shown || menu(&handle);
+                let shown = shown || menu(&handle).is_some_and(|t| MENU.set(t).is_ok());
                 done(&handle, shown);
             });
+            // The bar may take the icon with the panel later, such as after an update.
+            for panel in ready {
+                let _ = app.run_on_main_thread(move || {
+                    if let Some(tray) = MENU.get() {
+                        let _ = tray.icon.set_visible(!panel);
+                    }
+                });
+            }
         });
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let shown = menu(app);
-        done(app, shown);
+        let tray = menu(app);
+        if let Some(tray) = tray {
+            let handle = app.clone();
+            watch(app, move |report| {
+                let app = handle.clone();
+                let _ = handle.run_on_main_thread(move || {
+                    let _ = tray.show(&app, &report);
+                    let _ = app.emit_to("panel", "activity", &report);
+                });
+            });
+        }
+        done(app, tray.is_some());
     }
 }
 
@@ -333,13 +367,18 @@ mod side {
     use std::io::Write;
     use std::sync::mpsc;
 
-    pub fn start(app: &AppHandle) -> bool {
+    /// Tells true whenever the bar shows the icon, and false when it is gone.
+    pub fn start(app: &AppHandle) -> mpsc::Receiver<bool> {
         let (told, ready) = mpsc::channel();
-        let main = app.clone();
         let app = app.clone();
         std::thread::spawn(move || {
-            let mut early = 0; // how often it ended at once
-            while early < 3 {
+            // How long to wait after it ended at once. A bar can miss an icon that
+            // comes right after another one went, and take it later. A desktop
+            // without place for such icons is left in peace after a while.
+            let pauses = [0, 1, 2, 5, 10, 20, 40, 60, 120, 300, 300];
+            let mut early = 0;
+            while early < pauses.len() {
+                std::thread::sleep(Duration::from_secs(pauses[early]));
                 let begun = Instant::now();
                 let Some(mut child) = crate::bar::spawn() else { break };
                 let (mut to, from) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
@@ -384,27 +423,20 @@ mod side {
                 let Some(mut c) = PANEL.lock().unwrap().take() else { return }; // ended on purpose
                 let _ = c.kill();
                 let _ = c.wait();
+                let _ = told.send(false);
                 early = if begun.elapsed() < Duration::from_secs(20) { early + 1 } else { 0 };
             }
-            let _ = told.send(false);
         });
-        let shown = ready.recv_timeout(Duration::from_secs(20)).unwrap_or(false); // a slow computer needs its time
-        if shown {
-            watch(&main, move |report| {
-                if let Some(to) = REPORTS.lock().unwrap().as_ref() {
-                    let _ = to.send(report);
-                }
-            });
-        } else {
-            end_panel();
-        }
-        shown
+        ready
     }
 }
 #[cfg(target_os = "linux")]
 static PANEL: Mutex<Option<Child>> = Mutex::new(None);
 #[cfg(target_os = "linux")]
 static REPORTS: Mutex<Option<std::sync::mpsc::Sender<Value>>> = Mutex::new(None);
+/// The plain icon, for bars that don't show the panel's.
+#[cfg(target_os = "linux")]
+static MENU: std::sync::OnceLock<&'static Tray> = std::sync::OnceLock::new();
 #[cfg(target_os = "linux")]
 fn end_panel() {
     if let Some(mut c) = PANEL.lock().unwrap().take() {
@@ -414,22 +446,13 @@ fn end_panel() {
 }
 
 /// The icon with a plain menu, or on macOS with the panel.
-fn menu(app: &AppHandle) -> bool {
+fn menu(app: &AppHandle) -> Option<&'static Tray> {
     // On Linux the library behind it is looked up now, and panics if missing.
     let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Tray::new(app)));
-    let Ok(Ok(tray)) = made else { return false };
+    let Ok(Ok(tray)) = made else { return None };
     let tray: &'static Tray = Box::leak(Box::new(tray));
     let _ = tray.show(app, &Value::Null);
-    let handle = app.clone();
-    watch(app, move |report| {
-        let app = &handle;
-        let handle = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            let _ = tray.show(&handle, &report);
-            let _ = handle.emit_to("panel", "activity", &report);
-        });
-    });
-    true
+    Some(tray)
 }
 
 /// Gives every new report of what the drives do.
