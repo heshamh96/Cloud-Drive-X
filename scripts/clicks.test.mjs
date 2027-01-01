@@ -10,25 +10,35 @@ import assert from "node:assert/strict";
 const chrome = ["/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
 const TYPES = { html: "text/html", js: "text/javascript", css: "text/css", svg: "image/svg+xml" };
 
-for (const page of ["index", "panel"]) test(`clicks in ${page}.html`, { skip: !chrome && "needs Chrome", timeout: 60000 }, async () => {
+// Opens a page in Chrome, and gives what the script that uses it found.
+async function look(page, run, part = "") {
   let done;
   const result = new Promise((r) => (done = r));
   const server = createServer((q, a) => {
     if (q.method === "POST") { let b = ""; q.on("data", (d) => (b += d)).on("end", () => { a.end(); done(b); }); return; }
-    const name = q.url.slice(1).split("?")[0], file = ["engine.js", "press.js", "run.js"].includes(name) ? `test/clicks/${name}` : `ui/${name}`;
+    const name = q.url.slice(1).split("?")[0], file = ["engine.js", "press.js", run].includes(name) ? `test/clicks/${name}` : `ui/${name}`;
     if (name.includes("..") || !existsSync(file)) { a.statusCode = 404; return a.end(); }
     let body = readFileSync(file);
-    if (name.endsWith(".html")) body = body.toString().replace('<script type="module"', '<script src="engine.js"></script><script src="press.js"></script><script src="run.js"></script><script type="module"');
+    if (name.endsWith(".html")) body = body.toString().replace('<script type="module"', `<script src="engine.js"></script><script src="press.js"></script><script src="${run}"></script><script type="module"`);
     a.setHeader("Content-Type", TYPES[name.split(".").pop()] ?? "text/plain"); a.end(body);
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const profile = mkdtempSync(join(tmpdir(), "clicks-"));
-  const browser = spawn(chrome, ["--headless=new", "--no-sandbox", "--no-first-run", "--window-size=1100,1000", `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/${page}.html`], { stdio: "ignore" });
+  const browser = spawn(chrome, ["--headless=new", "--no-sandbox", "--no-first-run", "--window-size=1100,1000", `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/${page}.html?${part}`], { stdio: "ignore" });
   try {
-    assert.match(await result, /^GOOD/);
+    return await result;
   } finally {
     const gone = new Promise((r) => browser.once("exit", r));
     browser.kill(); await gone; server.close(); server.closeAllConnections();
     try { rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); } catch { /* Chrome may still write there; it is a temporary folder */ }
   }
+}
+const opts = { skip: !chrome && "needs Chrome", timeout: 90000 };
+for (const page of ["index", "panel"]) test(`clicks in ${page}.html`, opts, async () => assert.match(await look(page, "run.js"), /^GOOD/));
+test("every control sends the right command", opts, async () => {
+  const parts = ["files", "moves", "settings", "app", "signin", "panel"];
+  const all = (await Promise.all(parts.map((p) => look(p === "panel" ? "panel" : "index", "every.js", p)))).map((r) => JSON.parse(r));
+  const used = new Set(all.flatMap((r) => r.used));
+  assert.deepEqual(all.flatMap((r, i) => r.bad.map((b) => `${parts[i]}: ${b}`)), []);
+  assert.deepEqual([...new Set(all.flatMap((r) => r.seen))].filter((n) => !used.has(n)), [], "controls that nothing here uses");
 });

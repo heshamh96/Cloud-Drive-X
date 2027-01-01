@@ -309,6 +309,7 @@ async function installUpdate() {
   }
 }
 function showNewer() {
+  if (pressing(showNewer)) return;
   const bar = $("newer"), go = (text, run) => h("button", { type: "button", class: "primary", onclick: run }, text);
   bar.hidden = !updating && !restartOnly && !(offered() && dismissed !== update.latest);
   if (bar.hidden) return bar.replaceChildren();
