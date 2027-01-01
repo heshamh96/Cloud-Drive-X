@@ -27,7 +27,7 @@ const openBtn = (e, a, name, run) => {
 const space = () => h("span", { class: "space" }); // keeps the buttons of all rows in line
 const meter = (used, total, label) => total > 0 && h("meter", { min: 0, max: total, value: used, high: total * 0.9, "aria-label": label });
 
-let shown = "", settings = false, atLogin = "off", update = null, activity = [], menuOn = false, needsAddOn = false, accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", looking = false, toastTimer;
+let shown = "", settings = false, atLogin = "off", update = null, activity = [], menuOn = false, menuFixed = false, needsAddOn = false, accounts = [], current = null, tab = "files", dir = "", entries = null, listError = "", looking = false, toastTimer;
 const account = () => accounts.find((a) => a.name === current);
 const STATUS = { online: "Online only", partial: "Partly on device", local: "On this device", uploading: "Uploading", downloading: "Downloading", folder: "" };
 // A kept file that is not here yet is on its way, which "online only" hides.
@@ -272,7 +272,7 @@ function trashView(a) {
       : !bin.error && bin.restores && h("p", { class: "dim" }, "Nothing was deleted lately."));
 }
 
-function menuState(r) { menuOn = r.menu; needsAddOn = !!r.setup; render(); }
+function menuState(r) { menuOn = r.menu; menuFixed = !!r.fixed; needsAddOn = !!r.setup; render(); }
 async function setup() {
   const r = await act("Installing the add-on…", ["menu", "setup"], "Installed. Open Files again to see the markers.");
   if (r) menuState(r);
@@ -374,7 +374,7 @@ function appSettings() {
     row("power", "Start at login", "Your drives and the icon in the bar come up by themselves.", check("Start at login", atLogin !== "off" && accounts.every((a) => a.autostart), start)),
     atLogin === "blocked" && h("div", { class: "notice" }, sign("problem"), h("span", {}, "Your Mac blocks this. In System Settings, under Login Items & Extensions, turn on Cloud-Drive-X."),
       btn("Open System Settings", () => invoke("login_settings").catch((e) => toast(String(e))), "primary")),
-    row("menu", "Right-click actions", "Free up space, keep, share, copy and delete from your file manager.",
+    !menuFixed && row("menu", "Right-click actions", "Free up space, keep, share, copy and delete from your file manager.",
       check("Right-click actions", menuOn, async (on) => { const r = await act("Saving…", ["menu", on ? "on" : "off"], "Right-click actions updated"); if (r) menuState(r); })),
     needsAddOn && row("menu", "Markers in Files", "Ubuntu and other GNOME systems need a small add-on to show which files are online. Your system asks for your password, then Files restarts.", iconBtn("down", "Install", setup, "primary", { disabled: busy.has("menu\nsetup") })),
     h("h3", { class: "past" }, "Internet use"),
