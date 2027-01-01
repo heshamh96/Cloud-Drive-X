@@ -1,5 +1,5 @@
 // No click may get lost, however often the page changes and whatever hangs.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -11,7 +11,7 @@ const chrome = ["/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Go
 const TYPES = { html: "text/html", js: "text/javascript", css: "text/css", svg: "image/svg+xml" };
 
 // Opens a page in Chrome, and gives what the script that uses it found.
-async function look(page, run, part = "") {
+async function look(page, run, part = "", webkit = "") {
   let done;
   const result = new Promise((r) => (done = r));
   const server = createServer((q, a) => {
@@ -24,7 +24,8 @@ async function look(page, run, part = "") {
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const profile = mkdtempSync(join(tmpdir(), "clicks-"));
-  const browser = spawn(chrome, ["--headless=new", "--no-sandbox", "--no-first-run", "--window-size=1100,1000", `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/${page}.html?${part}`], { stdio: "ignore" });
+  const at = `http://127.0.0.1:${server.address().port}/${page}.html?${part}`;
+  const browser = webkit ? spawn(webkit, [at], { stdio: "ignore" }) : spawn(chrome, ["--headless=new", "--no-sandbox", "--no-first-run", "--window-size=1100,1000", `--user-data-dir=${profile}`, at], { stdio: "ignore" });
   try {
     return await result;
   } finally {
@@ -35,10 +36,16 @@ async function look(page, run, part = "") {
 }
 const opts = { skip: !chrome && "needs Chrome", timeout: 90000 };
 for (const page of ["index", "panel"]) test(`clicks in ${page}.html`, opts, async () => assert.match(await look(page, "run.js"), /^GOOD/));
-test("every control sends the right command", opts, async () => {
+const everyControl = async (webkit) => {
   const parts = ["files", "moves", "settings", "app", "signin", "panel"];
-  const all = (await Promise.all(parts.map((p) => look(p === "panel" ? "panel" : "index", "every.js", p)))).map((r) => JSON.parse(r));
+  const all = (await Promise.all(parts.map((p) => look(p === "panel" ? "panel" : "index", "every.js", p, webkit)))).map((r) => JSON.parse(r));
   const used = new Set(all.flatMap((r) => r.used));
   assert.deepEqual(all.flatMap((r, i) => r.bad.map((b) => `${parts[i]}: ${b}`)), []);
   assert.deepEqual([...new Set(all.flatMap((r) => r.seen))].filter((n) => !used.has(n)), [], "controls that nothing here uses");
+};
+test("every control sends the right command", opts, () => everyControl());
+// The app's window on a Mac is drawn by another engine than Chrome's.
+test("every control, as the Mac draws it", { ...opts, skip: process.platform !== "darwin" && "needs a Mac" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "webkit-")), bin = join(dir, "webkit");
+  try { execFileSync("sh", ["-c", 'if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then exec arch -arm64 swiftc "$@"; else exec swiftc "$@"; fi', "sh", "-o", bin, "test/clicks/webkit.swift"]); await everyControl(bin); } finally { rmSync(dir, { recursive: true, force: true }); }
 });
